@@ -1,0 +1,17 @@
+# tierlist — local-only files (the data file holds your library + API keys;
+# integration-keys.local.txt holds keys waiting to be pasted into Settings).
+# Publishing to GitHub later must never include these.
+integration-keys.local.txt
+data/
+dist/
+.tierlist2.log
+.tierlist2.pid
+__pycache__/
+*.pyc
+previews/
+# impeccable runtime state (config.json + design.json DO get committed)
+.impeccable/config.local.json
+.impeccable/questions/
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/critique/

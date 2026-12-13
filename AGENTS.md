@@ -1,0 +1,55 @@
+# AGENTS.md — tierlist (v2)
+
+Ground-up rebuild of the old app at `~/tierlist` (kept untouched). Same data shape, new architecture.
+
+## Invariants — do not break these
+
+1. **Consent first.** Nothing imports, wipes, or overwrites without an explicit click and a confirm. No auto-run flows on load. The seeder runs only on the first-run screen, only from the button.
+2. **The file is the truth.** `data/tierlist.json` is the store; the server serves/mutates it atomically (tmp + rename + `.bak`). The front end mirrors to localStorage for resilience but the file wins.
+3. **Never unlink user data.** Erase = rename to `tierlist.json.erased-*`. Tests run with `TIERLIST_DATA_DIR` pointed at a tmp dir — never at the real one (see `tests/api.test.mjs`).
+4. **Foggy/forgot firewall.** `itemOverall` returns `null` for them everywhere. No exceptions, no "small hint" of a number.
+5. **Blank is never punished.** Missing scores drop pillars out, shares renormalize. `c` displays, never counts.
+6. **No gradients, no glass for its own sake, no emoji in UI or code.** Posters are the only saturated things on screen. Warm monochrome + terracotta accent. Fraunces for display, Plus Jakarta Sans for UI, JetBrains Mono for meta. (The frosted panes on the top bar, badges and modals were explicitly requested by the owner — keep them tasteful, not decorative.)
+7. **No network beyond the configured metadata services.** TMDB by default; MDBList (pull-only, key in `store.integrations.mdblist.apiKey`), AIOMetadata and AniList only as below. No analytics, no fonts beyond the two CDNs, no CDNs for JS/CSS. **External/platform scores are detached display data** (`item.externalRatings{}`, `item.mdblistRating`, `item.anilist`) — they never feed `itemOverall`, never overwrite the owner's `rating` except filling it when blank, and tierlist never writes back to MDBList.
+
+## Architecture
+
+- `server.py` — stdlib `http.server`, threading. Routes: static from `src/`, `/api/health`, `/api/data` (GET 204/200, PUT validated + atomic, DELETE renames), `/api/ping` (client heartbeat), `/seed/*` read-only for first run.
+- **Lifecycle:** the app pings `/api/ping` every 20s while the tab is open. A watchdog thread exits the server after 150s without any request (env `TIERLIST_IDLE_LIMIT`). Closing the tab is the stop button — do not re-add a manual Stop action to the desktop entry.
+- **Offline degrade:** if the API is unreachable at load (or dies mid-session), the app falls back to the localStorage mirror, shows an `#offlineBanner`, and keeps edits local (`local copy — server off`). Relaunch restores the file as truth.
+- **Posters are 3:4**, 16px radius. `.card-poster` must stay `display:block` or `aspect-ratio` is silently ignored (inline elements don't take it).
+- `src/js/app.js` — boot, hash routing (`#/wall` `#/rate` `#/you` `#/settings`), global keys.
+- `src/js/store.js` — all persistence. `saveSoon()` debounces 700ms; `exportDoc()` for backups (adds `exportedAt`).
+- `src/js/migrate.js` — normalizer for any v1/v2 export. Backfills pillar metrics, migrates statuses.
+- `src/js/scoring.js` — pure math incl. pillar presets (`PILLAR_PRESETS`, `pillarShares(state)`, custom shares). Keep it DOM-free; tests import it directly.
+- `src/js/wall.js`, `rate.js`, `detail.js`, `settings.js`, `addTitle.js`, `welcome` (in app.js) — views. Mutations happen on the object, then `saveSoon()`, then re-render.
+- `src/js/insights.js` — pure stats for the You view (era drift, metric profile, pillars, gaps, memory lane). DOM-free like `scoring.js`; foggy/forgot never contribute an Overall. `src/js/you.js` only renders it.
+- `src/js/tags.js` — pure tag-definition ops (rename/recolor/merge/delete + use counts) behind the Settings tag manager. `item.altTitles[]` cleaned by `cleanAltTitles` in `migrate.js`, filled from TMDB, searchable on the wall.
+- `src/js/frames.js` — Frames: per-title screenshot galleries. Files on disk at `data/screenshots/<Title>/`; order is manual (drag), stored in `item.screenshots`; server routes `GET /api/screenshots/<folder>` (list), `PUT` (upload, image exts only, never overwrites silently), `DELETE` (removes file), `GET /screenshots/<folder>/<name>` (the image).
+- `src/js/tmdb.js` — TMDB client; key from Settings only (`store.apiKey`, no bundled key in source). `enrichMissing()` backfills posters/meta/episodes quietly (app launch + `scripts/enrich.mjs` run it with `withEpisodes`/`withAniList`); no-ops when no key is saved.
+- `src/js/episodes.js` — pure per-episode ops: `item.episodes{"season:number":{title,still,watched,rating,note}}`, progress/next-episode. Metadata merges never clobber watched/rating/note. Episode scores never feed a show's Overall.
+- `src/js/integrations.js` — MDBList pull sync (watchlist/watched/ratings/upnext normalizers + previewable `planMDBListSync`/`applyMDBListPlan`; Settings shows a per-title checklist before anything applies), AIOMetadata fill-only enrichment, AniList anime scores (detached), external reference links (no play links — owner call). Fetchers take injectable `fetchImpl` for tests. **Pull-only: no push path exists — do not add one without the owner asking.**
+- `src/js/tvdb.js` — TVDB v4 client (login omits-empty-pin, token cached in memory only) + `buildSeasonSplit`/`applySeasonSplit`: maps TMDB episodes onto TVDB aired-season grouping (cumulative-count, title/airdate-verified, ≥70% coverage gate). Display-only fields (`tvdbSeason/tvdbNumber/tvdbEpisodeId/absoluteNumber` on episodes, `item.tvdbSeasons`, `item.seasonSplit`) — storage keys/watched/ratings never renumber. `episodes.js` display helpers (`displaySeasons`, `episodesByDisplaySeason`, `episodeGrid`) drive the picker/grid/next-episode. See Nuvio issue #438 for the origin problem.
+- Store-level `integrations`: `{ mdblist:{apiKey,lastSyncAt,lastActivities}, aiometadata:{baseUrl}, aiostreams:{baseUrl}, tvdb:{apiKey,pin} }` (cleaned by `cleanIntegrations` in `migrate.js`). Owner key intake file: `integration-keys.local.txt` (blank values, git-ignored — the app does not read it; values belong in Settings).
+
+## Data model (per title)
+
+`{ id, tmdbId, title, year, type(tv|movie), overview, image, altTitles[] (search-only, Latin-script, never displayed), genres[], tmdbStatus,
+   addedAt, tags[], scores{metricId:0-10|'c'}, weights{metricId:×}, status, era, category,
+   progress, watchStarted, watchFinished (free text), note, review, rating,
+   watchNext, foggy, forgot, memoryEnjoyment, watchSites[], collections[], vtags[],
+   screenshots[] (filenames, manual order — files live in data/screenshots/<Title>),
+   imdbId, tvdbId, traktId, seasons[], episodes{} ("s:n" → ep meta + watched/rating/note),
+   nextEpisode{season,number,title,airDate}, externalRatings{tmdb,imdb,mdblist,anilist,…} (detached),
+   mdblistRating, mdblistState, trailerYoutube, runtimeMinutes, cast[], logoUrl, anilist{} }`
+
+Metric weights: global in `store.metrics[].weight` (Settings edits), per-title in `item.weights` (wins).
+Store-level prefs: `pillarPreset` (+`pillarSharesCustom`) for pillar shares, `posterDensity` (s/m/l), `wallPrefs` (persisted wall sort/group/filters), `episodeBands` (grid colour keys `{label,color,min}` desc — display only, cleaned by `cleanEpisodeBands`).
+Eras: `item.era` links to `store.phases[].code` (P-1…P3).
+
+## Known gaps / good next steps
+
+- Next-up queue and Ranks generation (auto S–F from Overall) were in the old app, not ported yet — port into `queue.js` / `ranks.js`, registered in `app.js` routes + `#main`.
+- The compare-with-friends idea: designed for a `compare.js` that ingests a friend's exported `tierlist.json` and diffs Overalled titles side by side. Needs the export shape (already compatible) — no accounts needed, just files.
+- AI taste digest: `exportDoc()` + a template that squeezes titles/scores/reviews into a prompt for the AI of the user's choice. No in-app AI key required for v1 of that.
+- Tests: add migration round-trip for a real `data/tierlist.json` copy before any schema change ships.

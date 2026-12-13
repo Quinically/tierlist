@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# tierlist v2 — start the local server and open the app.
+#   TIERLIST_PORT=9000 ./start.sh
+set -u
+DIR="$(cd "$(dirname "$0")" && pwd)"
+PORT="${TIERLIST_PORT:-8765}"
+PIDFILE="$DIR/.tierlist2.pid"
+LOGFILE="$DIR/.tierlist2.log"
+
+PY="$(command -v python3 || command -v python)"
+[ -z "$PY" ] && { echo "tierlist: python 3 is required" >&2; exit 1; }
+
+is_ours() {
+  [ -n "$1" ] && kill -0 "$1" 2>/dev/null || return 1
+  tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null | grep -q "server.py" 
+}
+
+if [ -f "$PIDFILE" ]; then
+  OLD="$(tr -cd '0-9' < "$PIDFILE")"
+  if is_ours "$OLD"; then
+    URL="http://localhost:$PORT/"
+    command -v xdg-open >/dev/null && xdg-open "$URL" >/dev/null 2>&1 &
+    echo "tierlist: already running (pid $OLD) — opening $URL"
+    exit 0
+  fi
+  rm -f "$PIDFILE"
+fi
+
+mkdir -p "$DIR/data"
+# setsid: survive the session that launched us (nohup alone is not enough when the
+# parent shell's process group gets cleaned up)
+if command -v setsid >/dev/null 2>&1; then
+  setsid "$PY" "$DIR/server.py" "$PORT" </dev/null >"$LOGFILE" 2>&1 &
+  SRV=$!
+else
+  nohup "$PY" "$DIR/server.py" "$PORT" </dev/null >"$LOGFILE" 2>&1 &
+  SRV=$!
+fi
+for _ in $(seq 1 40); do
+  curl -sf --max-time 1 "http://localhost:$PORT/api/health" >/dev/null && break
+  kill -0 "$SRV" 2>/dev/null || { echo "tierlist: server died — see $LOGFILE" >&2; exit 1; }
+  sleep 0.15
+done
+echo "$SRV" > "$PIDFILE"
+URL="http://localhost:$PORT/"
+command -v xdg-open >/dev/null && xdg-open "$URL" >/dev/null 2>&1 &
+echo "tierlist v2 on $URL"

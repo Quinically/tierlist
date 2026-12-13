@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-09T00:20:00+05:30",
+  "title": "Design System: tierlist",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Terracotta Accent",
+        "canonical": "oklch(72% 0.09 28)",
+        "tonalRamp": [
+          "oklch(18% 0.03 28)",
+          "oklch(30% 0.05 28)",
+          "oklch(42% 0.07 28)",
+          "oklch(54% 0.08 28)",
+          "oklch(65% 0.09 28)",
+          "oklch(72% 0.09 28)",
+          "oklch(82% 0.06 28)",
+          "oklch(92% 0.03 28)"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "Gallery Black",
+        "canonical": "oklch(16% 0.012 300)",
+        "tonalRamp": [
+          "oklch(14% 0.01 300)",
+          "oklch(18% 0.012 300)",
+          "oklch(22% 0.014 300)",
+          "oklch(28% 0.014 300)",
+          "oklch(38% 0.012 300)",
+          "oklch(58% 0.01 300)",
+          "oklch(78% 0.008 300)",
+          "oklch(94% 0.006 300)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Paper Ink",
+        "canonical": "oklch(92% 0.008 90)",
+        "tonalRamp": [
+          "oklch(16% 0.01 90)",
+          "oklch(30% 0.01 90)",
+          "oklch(45% 0.01 90)",
+          "oklch(60% 0.01 90)",
+          "oklch(72% 0.008 90)",
+          "oklch(84% 0.006 90)",
+          "oklch(92% 0.008 90)",
+          "oklch(97% 0.004 90)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page titles only (Library, Rate, Your stats, Settings). Plain words, no taglines."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Mono micro-labels, counts, table heads, badges."
+      }
+    },
+    "shadows": [
+      {
+        "name": "modal",
+        "value": "0 12px 32px rgba(0,0,0,0.35)",
+        "purpose": "Detail panel above scrim. The only standing shadow in the system."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-standard",
+        "value": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "Hover lifts, chip transitions, modal entrance. Reduced-motion disables travel."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sidebar-collapse",
+        "value": "1020px"
+      },
+      {
+        "name": "detail-stack",
+        "value": "860px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one terracotta action per region (Add title).",
+      "html": "<button class=\"ds-btn-primary\">+ Add title</button>",
+      "css": ".ds-btn-primary { background: #FFFFFF; color: #121212; border: none; border-radius: 999px; padding: 9px 20px; font-family: Inter, sans-serif; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; transition: background 150ms cubic-bezier(0.23,1,0.32,1); } .ds-btn-primary:hover { background: #B3B3B3; } .ds-btn-primary:focus-visible { outline: 2px solid #1ED760; outline-offset: 2px; }"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Pill filter; pressed state inverts to ink ground.",
+      "html": "<button class=\"ds-chip\" aria-pressed=\"true\">Completed</button>",
+      "css": ".ds-chip { background: transparent; color: #A8A499; border: 1px solid rgba(237,234,227,0.18); border-radius: 999px; padding: 5px 12px; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 12px; cursor: pointer; } .ds-chip[aria-pressed=\"true\"] { background: #EDEAE3; color: #100E13; border-color: #EDEAE3; font-weight: 600; } .ds-chip:hover { color: #EDEAE3; } .ds-chip:focus-visible { outline: 2px solid #D08A7C; outline-offset: 2px; }"
+    },
+    {
+      "name": "Poster Card",
+      "kind": "card",
+      "refersTo": "poster-card",
+      "description": "3:4 artwork card; badges confined to corners, title single-line below.",
+      "html": "<div class=\"ds-poster-card\"><div class=\"ds-poster\">ARTWORK<span class=\"ds-badge\">8.4</span></div><div class=\"ds-poster-name\">Some Title</div><div class=\"ds-poster-meta\">2024 \u00b7 series</div></div>",
+      "css": ".ds-poster-card { font-family: 'Plus Jakarta Sans', sans-serif; cursor: pointer; } .ds-poster { position: relative; aspect-ratio: 3/4; border-radius: 16px; background: #1C1A21; border: 1px solid rgba(237,234,227,0.15); display: grid; place-items: center; color: #A8A499; font-size: 11px; letter-spacing: 0.14em; transition: transform 220ms cubic-bezier(0.23,1,0.32,1), border-color 220ms; } .ds-poster-card:hover .ds-poster { transform: translateY(-4px); border-color: rgba(237,234,227,0.25); } .ds-badge { position: absolute; right: 8px; bottom: 8px; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #F5EBD7; background: rgba(18,16,14,0.66); border: 1px solid rgba(237,230,214,0.22); border-radius: 5px; padding: 2px 6px; } .ds-poster-name { margin-top: 7px; font-size: 11.5px; font-weight: 600; color: #EDEAE3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-poster-meta { margin-top: 3px; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #8F8A7D; }"
+    },
+    {
+      "name": "Score Input",
+      "kind": "input",
+      "refersTo": "button-primary",
+      "description": "Borderless numeric cell; underline surfaces on hover/focus. Blank is calm, never an error.",
+      "html": "<input class=\"ds-score\" value=\"8\" aria-label=\"Story score\" />",
+      "css": ".ds-btn-primary { background: #FFFFFF; color: #121212; border: none; border-radius: 999px; padding: 9px 20px; font-family: Inter, sans-serif; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; transition: background 150ms cubic-bezier(0.23,1,0.32,1); } .ds-btn-primary:hover { background: #B3B3B3; } .ds-btn-primary:focus-visible { outline: 2px solid #1ED760; outline-offset: 2px; }"
+    },
+    {
+      "name": "Sidebar Nav Item",
+      "kind": "nav",
+      "refersTo": "sidebar-nav-active",
+      "description": "Vertical view link; active is the accent pill.",
+      "html": "<a class=\"ds-nav-item is-active\" href=\"#/\">Library</a>",
+      "css": ".ds-nav-item { display: block; padding: 9px 14px; border-radius: 999px; color: #B3B3B3; text-decoration: none; font-family: Inter, sans-serif; font-size: 13.5px; transition: background 150ms, color 150ms; } .ds-nav-item:hover { background: #1F1F1F; color: #FFFFFF; } .ds-nav-item.is-active { background: #252525; color: #FFFFFF; font-weight: 700; } .ds-nav-item:focus-visible { outline: 2px solid #1ED760; outline-offset: 2px; }"
+    },
+    {
+      "name": "Tag Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Personal tag with color dot and mono use-count; pressed gets accent-tinted ground.",
+      "html": "<button class=\"ds-tag\" aria-pressed=\"true\"><span class=\"ds-tag-dot\"></span>Favorite<span class=\"ds-tag-count\">14</span></button>",
+      "css": ".ds-tag { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(237,234,227,0.18); background: transparent; color: #A8A499; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 11px; cursor: pointer; } .ds-tag-dot { width: 8px; height: 8px; border-radius: 50%; background: #E5485D; } .ds-tag-count { font-family: 'JetBrains Mono', monospace; font-size: 9px; opacity: 0.6; margin-left: 5px; } .ds-tag[aria-pressed=\"true\"] { border-color: #E5485D; color: #EDEAE3; background: rgba(229,72,93,0.12); } .ds-tag:focus-visible { outline: 2px solid #D08A7C; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Gallery",
+    "overview": "tierlist is a single-user poster wall with a personal scoring system. The interface is a restrained warm-dark instrument: flat surfaces, hairline borders, small mono meta-labels, and one terracotta accent. All saturation belongs to the artwork \u2014 posters are the only colorful objects on screen, and chrome never competes with them. Headlines are plain functional titles (Library, Rate, Your stats, Settings) with no slogans or eyebrows above them.",
+    "keyCharacteristics": [
+      "Warm monochrome neutrals + one terracotta accent; posters carry all color.",
+      "Fraunces serif for page/detail titles, Plus Jakarta Sans for UI, JetBrains Mono for meta and numeric data.",
+      "Flat surfaces separated by 1px hairlines; shadows only on the modal and hover lift.",
+      "Dense-but-quiet data surfaces: borderless score inputs that surface on hover/focus."
+    ],
+    "rules": [
+      {
+        "name": "The One Accent Rule",
+        "body": "Terracotta appears only where it means something: current view, primary action, focus, selection, or your numbers. If everything is terracotta, nothing is.",
+        "section": "colors"
+      },
+      {
+        "name": "The Plain Title Rule",
+        "body": "Page titles name the view and nothing else. Personality lives in structure and data, never in a headline slogan.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "If a surface needs a shadow to be found, its tonal step or border is wrong \u2014 fix that, not the shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do let posters be the only saturated objects; keep chrome warm, flat, and quiet.",
+      "Do show counts and averages with their n \u2014 small samples are labeled, never smoothed.",
+      "Do keep score inputs borderless until hover/focus; blank must look calm, not broken.",
+      "Do preserve keyboard flows: `/` search, `1`\u2013`4` views, arrows across posters, `\u2190/\u2192` detail travel, `\u2191/\u2193` metric hops, Enter commit/next.",
+      "Do keep focus visible, trapped in modals, and restored to the invoking element on close."
+    ],
+    "donts": [
+      "Don't add slogans, eyebrows, or hero headlines \u2014 titles name the view.",
+      "Don't introduce a second accent hue for chrome; status/mood color lives in data (tags, scores), not furniture.",
+      "Don't use gradients or glass decoratively; frosted pills on artwork are the only glass allowed.",
+      "Don't convey state by color alone (status/memory labels always carry text).",
+      "Don't display alternative titles anywhere \u2014 they exist only as search data (Latin-script/romaji + English)."
+    ]
+  }
+}

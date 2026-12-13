@@ -1,0 +1,364 @@
+// wall.js — the poster wall. Posters first, your numbers on top.
+import { getState, saveSoon } from './store.js';
+import { itemOverall, pillarShares } from './scoring.js';
+import { escapeHTML, normTitle, statusLabel, setViewRefresh, searchHaystack, STATUSES } from './util.js';
+import { nextUnwatched, episodeProgress, episodeCode } from './episodes.js';
+
+const view = { type: 'all', status: 'all', sort: 'added', query: '', tag: 'all', era: 'all', group: 'none', density: 'm', nextOnly: false, tagMode: false, selected: new Set() };
+
+const TYPE_FILTERS = [
+  { v: 'all', label: 'All' },
+  { v: 'movie', label: 'Films' },
+  { v: 'tv', label: 'Series' },
+  { v: 'anime', label: 'Anime' },
+];
+
+export function setQuery(q) { view.query = q.trim().toLowerCase(); }
+export function currentView() { return view; }
+
+let prefsLoaded = false;
+export function resetWallPrefs() { prefsLoaded = false; }
+export function persistWallPrefs() {
+  try {
+    const st = getState();
+    st.wallPrefs = { sort: view.sort, group: view.group, type: view.type, status: view.status, era: view.era, tag: view.tag, nextOnly: view.nextOnly };
+    saveSoon();
+  } catch { /* welcome screen */ }
+}
+export function initWallPrefs(s) {
+  if (prefsLoaded || !s?.wallPrefs) return;
+  const p = s.wallPrefs;
+  if (p.sort) view.sort = p.sort;
+  if (p.group) view.group = p.group;
+  if (p.type) view.type = p.type;
+  if (p.status) view.status = p.status;
+  if (p.era) view.era = p.era;
+  if (p.tag) view.tag = p.tag;
+  if (p.nextOnly !== undefined) view.nextOnly = !!p.nextOnly;
+  prefsLoaded = true;
+}
+
+function matches(item) {
+  if (getState().cleanMode !== false && item.hideInClean) return false;
+  const { type, status, query } = view;
+  if (type === 'anime') {
+    const isAnime = item.category === 'anime' || (item.type === 'tv' && (item.genres || []).includes('Animation'));
+    if (!isAnime) return false;
+  } else if (type !== 'all' && item.type !== type) return false;
+  if (status !== 'all' && item.status !== status) return false;
+  if (view.tag !== 'all' && !(item.vtags || []).includes(view.tag)) return false;
+  if (view.nextOnly && !item.watchNext) return false;
+  if (view.era === '__none__' && item.era) return false;
+  if (view.era !== 'all' && view.era !== '__none__' && String(item.era || '') !== view.era) return false;
+  if (query) {
+    const hay = normTitle(searchHaystack(item));
+    if (!hay.includes(normTitle(query))) return false;
+  }
+  return true;
+}
+
+function sortItems(items) {
+  const ov = (it) => { const st = getState(); return itemOverall(it, st.metrics, pillarShares(st)); };
+  const arr = [...items];
+  if (view.sort === 'era') {
+    const phases = getState().phases || [];
+    const rank = (it) => {
+      const code = String(it.era || '');
+      const pi = phases.findIndex(p => String(p.code || '') === code);
+      if (pi >= 0) return phases.length - 1 - pi;
+      return code ? phases.length : phases.length + 1;
+    };
+    arr.sort((a, b) => (rank(a) - rank(b)) || (a.title || '').localeCompare(b.title || ''));
+  }
+  else if (view.sort === 'overall') arr.sort((a, b) => (ov(b) ?? -1) - (ov(a) ?? -1));
+  else if (view.sort === 'az') arr.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+  else arr.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  return arr;
+}
+
+function cardHTML(item, index) {
+  const s = getState();
+  const ov = itemOverall(item, s.metrics, pillarShares(s));
+  const status = item.status;
+  const tagObjs = (item.vtags || []).map(id => s.vtags.find(v => v.id === id)).filter(Boolean);
+  const tagLabels = tagObjs.map(t => t.label);
+  const tooltip = [item.title, item.note, ...tagLabels].filter(Boolean).join(' — ');
+  const ribbon = (item.foggy || item.forgot)
+    ? `<span class="badge ribbon memory">${item.foggy ? 'Foggy' : 'Forgot'}</span>`
+    : ['watching', 'planning', 'paused', 'dropped', 'scattered', 'rewatching'].includes(status)
+      ? `<span class="badge ribbon ${status}">${escapeHTML(statusLabel(status))}</span>` : '';
+  const isSel = view.tagMode && view.selected.has(item.id);
+  return `
+    <button class="card${isSel ? ' selected' : ''}" data-id="${escapeHTML(item.id)}" style="--index:${index}" aria-label="${escapeHTML(item.title)}" title="${escapeHTML(tooltip)}" ${view.tagMode ? `aria-pressed="${isSel}"` : ''}>
+      <span class="card-poster">
+        ${item.image
+          ? `<img src="${escapeHTML(item.image)}" alt="Poster for ${escapeHTML(item.title)}" loading="lazy" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'card-fallback',textContent:${JSON.stringify(item.title)}}))">`
+          : `<span class="card-fallback">${escapeHTML(item.title)}</span>`}
+        ${item.era && view.group !== 'era' && view.era === 'all' ? `<span class="badge era">${escapeHTML(item.era)}</span>` : ''}
+        ${ribbon}
+        ${ov !== null ? `<span class="badge ov">${ov.toFixed(1)}</span>` : ''}
+        ${(() => {
+          const epBadge = item.type === 'tv' ? episodeProgress(item) : null;
+          const epNext = item.type === 'tv' ? nextUnwatched(item) : null;
+          const label = item.progress || (epNext && epBadge.watched > 0 ? `${episodeCode(epNext)} next` : epBadge?.pct ? `${epBadge.pct}% watched` : '');
+          return label ? `<span class="badge progress-note" title="${escapeHTML(label)}">${escapeHTML(label)}</span>` : '';
+        })()}
+        ${tagObjs.length ? `<span class="poster-tags" tabindex="0" role="group" aria-label="Tags: ${escapeHTML(tagLabels.join(', '))}" title="${escapeHTML(tagLabels.join(' · '))}"><span class="poster-tag"><span class="poster-tag-dot" style="background:${escapeHTML(tagObjs[0].color || '#8A8A96')}"></span><span class="poster-tag-label">${escapeHTML(tagObjs[0].label)}</span>${tagObjs.length > 1 ? `<span class="poster-tag-more">+${tagObjs.length - 1}</span>` : ''}</span>${tagObjs.length > 1 ? `<span class="poster-tags-more">${tagObjs.slice(1).map(t => `<span class="poster-tag"><span class="poster-tag-dot" style="background:${escapeHTML(t.color || '#8A8A96')}"></span><span class="poster-tag-label">${escapeHTML(t.label)}</span></span>`).join('')}</span>` : ''}</span>` : ''}
+      </span>
+      ${s.showTitles !== false ? `<span class="card-name">${escapeHTML(item.title)}</span>` : ''}
+      ${s.showMeta !== false ? `<span class="card-sub">${escapeHTML(item.year || '—')} · ${item.type === 'tv' ? 'series' : 'film'}</span>` : ''}
+    </button>`;
+}
+
+function groupedHTML(items, s) {
+  if (view.group === 'none') return `<div class="wall${view.tagMode ? ' tagging' : ''}" data-density="${escapeHTML(view.density)}">${items.map((it, idx) => cardHTML(it, idx)).join('')}</div>`;
+  const ovOf = (it) => itemOverall(it, s.metrics, pillarShares(s));
+  let order, keyOf, labelOf;
+  if (view.group === 'era') {
+    const phaseCodes = [...new Set((s.phases || []).map(p => String(p.code || '')))];
+    const extras = [...new Set(items.map(i => String(i.era || '')))].filter(k => k !== '' && !phaseCodes.includes(k));
+    order = [...phaseCodes.reverse(), ...extras, ''];
+    keyOf = (i) => String(i.era || '');
+    labelOf = (k) => (s.phases || []).find(p => String(p.code || '') === k)?.name || (k === '' ? 'No era' : k);
+  } else if (view.group === 'status') {
+    order = STATUSES.map(x => x.v);
+    keyOf = (i) => i.status || '';
+    labelOf = (k) => statusLabel(k) || k;
+  } else {
+    order = [...new Set(items.map(i => (i.category || '').trim() || 'Uncategorised'))]
+      .sort((a, b) => (a === 'Uncategorised' ? 1 : b === 'Uncategorised' ? -1 : a.localeCompare(b)));
+    keyOf = (i) => (i.category || '').trim() || 'Uncategorised';
+    labelOf = (k) => k;
+  }
+  return order.map(k => {
+    const bucket = items.filter(i => keyOf(i) === k);
+    if (!bucket.length) return '';
+    const rated = bucket.map(ovOf).filter(v => v !== null);
+    const avg = rated.length ? (rated.reduce((a, b) => a + b, 0) / rated.length).toFixed(1) : null;
+    return `<section class="wall-group">
+      <div class="wall-group-head"><h2>${escapeHTML(labelOf(k))}</h2><span class="meta">${bucket.length} title${bucket.length === 1 ? '' : 's'}${avg ? ` · avg ${avg}` : ''}</span></div>
+      <div class="wall${view.tagMode ? ' tagging' : ''}" data-density="${escapeHTML(view.density)}">${bucket.map((it, idx) => cardHTML(it, idx)).join('')}</div>
+    </section>`;
+  }).join('');
+}
+
+function tagOptions(s, selectedId) {
+  const counts = new Map();
+  for (const i of s.library) for (const t of i.vtags || []) counts.set(t, (counts.get(t) || 0) + 1);
+  return [...(s.vtags || [])]
+    .sort((a, b) => String(a.label).localeCompare(String(b.label)))
+    .map(t => `<option value="${escapeHTML(t.id)}" ${selectedId === t.id ? 'selected' : ''}>${escapeHTML(t.label)} (${counts.get(t.id) || 0})</option>`)
+    .join('');
+}
+
+export function renderWall() {
+  const s = getState();
+  initWallPrefs(s);
+  if (s.posterDensity && ['s', 'm', 'l'].includes(s.posterDensity)) view.density = s.posterDensity;
+  const items = s.library;
+  const scored = items.filter(i => itemOverall(i, s.metrics, pillarShares(s)) !== null).length;
+  const avg = (() => {
+    const ovs = items.map(i => itemOverall(i, s.metrics, pillarShares(s))).filter(v => v !== null);
+    return ovs.length ? (ovs.reduce((a, b) => a + b, 0) / ovs.length).toFixed(1) : '—';
+  })();
+  const visible = sortItems(items.filter(matches));
+  const queue = items
+    .filter(i => !(s.cleanMode !== false && i.hideInClean) && (i.watchNext || (i.status === 'planning' && i.priority != null) || (i.type === 'tv' && i.status === 'watching' && nextUnwatched(i))))
+    .sort((a, b) => ((a.priority ?? 99) - (b.priority ?? 99)) || ((b.addedAt || 0) - (a.addedAt || 0)));
+  const hidden = items.length - visible.length;
+
+  return `
+    <div class="masthead">
+      <div>
+        <h1>Library</h1>
+      </div>
+      <div class="masthead-stats">
+        <div class="stat"><div class="k">Titles</div><div class="v">${items.length}</div></div>
+        <div class="stat"><div class="k">Scored</div><div class="v">${scored}<small> / ${items.length}</small></div></div>
+        <div class="stat"><div class="k">Avg overall</div><div class="v">${avg}</div></div>
+      </div>
+    </div>
+    <div class="chiprow" id="typeRow">
+      ${TYPE_FILTERS.map(t => `<button class="chip" data-type="${t.v}" aria-pressed="${view.type === t.v}">${t.label}</button>`).join('')}
+      <span class="controls">
+        <button class="chip" id="cleanModeBtn" type="button" aria-pressed="${s.cleanMode !== false}" title="Clean view: hide flagged titles on the wall">Clean</button>
+        <button class="chip" id="nextOnlyBtn" type="button" aria-pressed="${view.nextOnly}">Watch next</button>
+        <button class="chip" id="titlesToggle" type="button" aria-pressed="${s.showTitles !== false}" title="Show title text under posters">Titles</button>
+        <button class="chip" id="metaToggle" type="button" aria-pressed="${s.showMeta !== false}" title="Show year · type under posters">Info</button>
+        <label class="hidden-count" for="tagSelect">Tag</label>
+        <select id="tagSelect" class="select" aria-label="Filter by tag">
+          <option value="all" ${view.tag === 'all' ? 'selected' : ''}>All tags</option>
+          ${tagOptions(s, view.tag)}
+        </select>
+        <button class="chip" id="tagModeBtn" type="button" aria-pressed="${view.tagMode}">Tag multiple</button>
+        <label class="hidden-count" for="groupSelect">Group</label>
+        <select id="groupSelect" class="select" aria-label="Group posters by">
+          <option value="none" ${view.group === 'none' ? 'selected' : ''}>No grouping</option>
+          <option value="era" ${view.group === 'era' ? 'selected' : ''}>Era</option>
+          <option value="status" ${view.group === 'status' ? 'selected' : ''}>Status</option>
+          <option value="category" ${view.group === 'category' ? 'selected' : ''}>Category</option>
+        </select>
+        <label class="hidden-count" for="densitySelect">Size</label>
+        <select id="densitySelect" class="select" aria-label="Poster size">
+          <option value="s" ${view.density === 's' ? 'selected' : ''}>Small</option>
+          <option value="m" ${view.density === 'm' ? 'selected' : ''}>Medium</option>
+          <option value="l" ${view.density === 'l' ? 'selected' : ''}>Large</option>
+        </select>
+        <label class="hidden-count" for="sortSelect">Sort</label>
+        <select id="sortSelect" class="select">
+          <option value="added" ${view.sort === 'added' ? 'selected' : ''}>Recently added</option>
+          <option value="era" ${view.sort === 'era' ? 'selected' : ''}>Era order</option>
+          <option value="overall" ${view.sort === 'overall' ? 'selected' : ''}>Overall</option>
+          <option value="az" ${view.sort === 'az' ? 'selected' : ''}>A → Z</option>
+        </select>
+      </span>
+    </div>
+    ${view.tagMode ? `<div class="bulkbar" role="region" aria-label="Bulk tagging">
+      <span><strong>${view.selected.size}</strong> selected — click posters to toggle</span>
+      <select id="bulkTagSelect" class="select" aria-label="Tag to apply">${tagOptions(s, '')}</select>
+      <button class="btn btn-soft btn-sm" id="bulkAdd" type="button">Add tag</button>
+      <button class="btn btn-soft btn-sm" id="bulkRemove" type="button">Remove tag</button>
+      <button class="btn-link" id="bulkClear" type="button">clear selection</button>
+      <span class="grow"></span>
+      <button class="btn btn-soft btn-sm" id="tagModeDone" type="button">Done</button>
+    </div>` : ''}
+    ${hidden > 0 ? `<p class="hidden-count" style="margin:-8px 0 14px">${hidden} hidden by filters — <button type="button" data-clear-filters>clear filters</button></p>` : ''}
+    ${queue.length && !view.query ? `<section class="upnext" aria-label="Up next">
+      <div class="wall-group-head"><h2>Up next</h2><span class="meta">${queue.length} queued</span></div>
+      <div class="upnext-row">${queue.map(it => {
+        const nx = it.type === 'tv' ? nextUnwatched(it) : null;
+        const sub = it.status === 'watching' && nx ? ` · ${episodeCode(nx)}${nx.title ? ` ${nx.title}` : ''}` : it.progress ? ` · ${it.progress}` : '';
+        return `<button type="button" class="upnext-item" data-upnext="${escapeHTML(it.id)}" title="Open details for ${escapeHTML(it.title)}">${(it.backdrop || it.image) ? `<img class="${it.backdrop ? 'is-backdrop' : ''}" src="${escapeHTML(it.backdrop || it.image)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}${it.priority != null ? `<span class="upnext-pri">#${escapeHTML(String(it.priority))}</span>` : ''}<span class="upnext-name">${escapeHTML(it.title)}${escapeHTML(sub)}</span></button>`;
+      }).join('')}</div>
+    </section>` : ''}
+    ${visible.length
+      ? groupedHTML(visible, s)
+      : `<p class="hidden-count" style="margin-top:40px">Nothing matches “${escapeHTML(view.query || (view.tag !== 'all' ? 'that tag' : '') || (view.status !== 'all' ? view.status : '') || view.type)}”. <button type="button" data-clear-filters>Clear filters</button></p>`}
+  `;
+}
+
+export function bindWall(root, { onOpen }) {
+  function refresh(focusSel) {
+    persistWallPrefs();
+    root.innerHTML = renderWall();
+    bindWall(root, { onOpen });
+    document.dispatchEvent(new CustomEvent('tl-paint-sidebar'));
+    if (focusSel) root.querySelector(focusSel)?.focus();
+  }
+  setViewRefresh(refresh);
+  root.querySelectorAll('[data-type]').forEach(b => b.addEventListener('click', () => {
+    view.type = b.dataset.type; refresh(`[data-type="${CSS.escape(view.type)}"]`);
+  }));
+  root.querySelector('#sortSelect')?.addEventListener('change', e => { view.sort = e.target.value; refresh('#sortSelect'); });
+  root.querySelector('#tagSelect')?.addEventListener('change', e => { view.tag = e.target.value; refresh('#tagSelect'); });
+  root.querySelector('#groupSelect')?.addEventListener('change', e => { view.group = e.target.value; refresh('#groupSelect'); });
+  root.querySelector('#densitySelect')?.addEventListener('change', e => {
+    view.density = e.target.value;
+    const st = getState();
+    st.posterDensity = view.density;
+    saveSoon();
+    refresh('#densitySelect');
+  });
+  root.querySelector('#nextOnlyBtn')?.addEventListener('click', () => { view.nextOnly = !view.nextOnly; refresh('#nextOnlyBtn'); });
+  root.querySelector('#cleanModeBtn')?.addEventListener('click', () => {
+    const st = getState(); st.cleanMode = !(st.cleanMode !== false); saveSoon(); refresh('#cleanModeBtn');
+  });
+  root.querySelector('#titlesToggle')?.addEventListener('click', () => {
+    const st = getState(); st.showTitles = !(st.showTitles !== false); saveSoon(); refresh('#titlesToggle');
+  });
+  root.querySelector('#metaToggle')?.addEventListener('click', () => {
+    const st = getState(); st.showMeta = !(st.showMeta !== false); saveSoon(); refresh('#metaToggle');
+  });
+  root.querySelector('#tagModeBtn')?.addEventListener('click', () => {
+    view.tagMode = !view.tagMode;
+    if (!view.tagMode) view.selected.clear();
+    refresh();
+  });
+  if (view.tagMode) {
+    const bulkApply = (add) => {
+      const tagId = root.querySelector('#bulkTagSelect')?.value || '';
+      if (!tagId || !view.selected.size) return;
+      const s = getState();
+      for (const id of view.selected) {
+        const item = s.library.find(x => x.id === id);
+        if (!item) continue;
+        if (!Array.isArray(item.vtags)) item.vtags = [];
+        item.vtags = add
+          ? (item.vtags.includes(tagId) ? item.vtags : [...item.vtags, tagId])
+          : item.vtags.filter(t => t !== tagId);
+      }
+      saveSoon();
+      refresh();
+    };
+    root.querySelector('#bulkAdd')?.addEventListener('click', () => bulkApply(true));
+    root.querySelector('#bulkRemove')?.addEventListener('click', () => bulkApply(false));
+    root.querySelector('#bulkClear')?.addEventListener('click', () => { view.selected.clear(); refresh(); });
+    root.querySelector('#tagModeDone')?.addEventListener('click', () => { view.tagMode = false; view.selected.clear(); refresh(); });
+  }
+  root.querySelectorAll('[data-clear-filters]').forEach(b => b.addEventListener('click', () => {
+    view.type = 'all'; view.status = 'all'; view.query = ''; view.tag = 'all'; view.era = 'all'; view.group = 'none';
+    const s = document.getElementById('searchInput'); if (s) s.value = '';
+    refresh();
+  }));
+  root.querySelectorAll('.card').forEach(card => card.addEventListener('click', (e) => {
+    const q = e.target.closest?.('[data-quick]');
+    if (q) {
+      e.preventDefault();
+      const st = getState();
+      const it = st.library.find(x => x.id === q.dataset.id);
+      if (it) {
+        if (q.dataset.quick === 'status') {
+          const i = STATUSES.findIndex(x => x.v === it.status);
+          it.status = STATUSES[(i + 1) % STATUSES.length].v;
+        } else {
+          it.watchNext = !it.watchNext;
+        }
+        saveSoon();
+        refresh();
+        document.dispatchEvent(new CustomEvent('tl-paint-sidebar'));
+      }
+      return;
+    }
+    if (view.tagMode) {
+      const id = card.dataset.id;
+      if (view.selected.has(id)) view.selected.delete(id); else view.selected.add(id);
+      refresh();
+      root.querySelector(`.card[data-id="${CSS.escape(id)}"]`)?.focus();
+      return;
+    }
+    onOpen(card.dataset.id);
+  }));
+
+  if (root._quickKey) root.removeEventListener('keydown', root._quickKey);
+  root._quickKey = (e) => {
+    const q = e.target.closest?.('[data-quick]');
+    if (q && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); q.click(); }
+  };
+  root.addEventListener('keydown', root._quickKey);
+
+  root.querySelectorAll('[data-upnext]').forEach(b => b.addEventListener('click', () => onOpen(b.dataset.upnext)));
+
+  // Spatial keyboard navigation across the poster grid.
+  if (root._kbd) document.removeEventListener('keydown', root._kbd);
+  root._kbd = (e) => {
+    if (e.altKey || !['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    const detail = document.getElementById('detail');
+    if (detail && !detail.hidden) return;
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+    const cards = [...root.querySelectorAll('.card')];
+    if (!cards.length) return;
+    const curIdx = cards.indexOf(document.activeElement);
+    e.preventDefault();
+    if (curIdx === -1) { cards[0].focus(); return; }
+    const cols = cards.filter(c => c.offsetTop === cards[curIdx].offsetTop).length || 1;
+    let nextIdx = curIdx;
+    if (e.key === 'ArrowRight') nextIdx = Math.min(cards.length - 1, curIdx + 1);
+    if (e.key === 'ArrowLeft') nextIdx = Math.max(0, curIdx - 1);
+    if (e.key === 'ArrowDown') nextIdx = Math.min(cards.length - 1, curIdx + cols);
+    if (e.key === 'ArrowUp') nextIdx = Math.max(0, curIdx - cols);
+    cards[nextIdx].focus();
+    cards[nextIdx].scrollIntoView({ block: 'nearest' });
+  };
+  document.addEventListener('keydown', root._kbd);
+}

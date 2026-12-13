@@ -1,0 +1,117 @@
+# tierlist
+
+A small local app for keeping your own watchlist: poster wall, your own scoring system
+(metrics + weights, not stars), episode tracking, notes and reviews. Everything lives in
+one JSON file on your machine (`data/tierlist.json`). No account, no cloud, no analytics.
+Posters/metadata come from TMDB (and TVDB/MDBList only if you add keys in Settings).
+
+Not a streaming app — it tracks what you've watched and what you thought of it.
+
+## Running it
+
+You need Python 3. That's the only dependency (the server is Python stdlib; the front end
+is vanilla JS/CSS, no build step, no Electron).
+
+**Download:** grab `tierlist-<version>.zip` from Releases, unzip it anywhere, then:
+
+- **Windows:** double-click `start.bat` (it opens your browser; `stop.bat` stops it if you ever need to). If it says Python is missing, install Python 3 from python.org with "Add to PATH" ticked.
+- **Linux/macOS:** `./start.sh` (`./stop.sh` to stop by hand).
+
+Or clone this repo and run the same scripts. You normally never stop it: the server shuts
+itself down ~2.5 minutes after you close the tierlist tab (the app pings it every 20s while
+open; no pings → it exits). Close the tab, server dies; run it again and it's back. If the
+tab is somehow still open but the server is gone, the app shows your last saved copy with a
+banner and keeps a local mirror until you relaunch.
+
+Manually: `python3 server.py 8765`, then open http://localhost:8765/
+On Linux there's also a desktop entry (`tierlist2.desktop`) — adjust its paths to where you unpacked it.
+
+First run asks before doing anything. **Import my library** loads the bundled seed
+(a small demo library), **Restore a backup…** brings in any old tierlist export,
+**Start blank** gives you an empty wall.
+
+## Your data
+
+Everything you see is stored in `data/tierlist.json`.
+
+- Any browser on this machine reads and writes the same file — http://localhost:8765 is the same library in Chrome, Helium, Firefox…
+- `data/tierlist.json.bak` holds the previous save (kept automatically, atomic writes).
+- Any AI or script with filesystem access can read it directly — that's the point of a file over browser storage.
+- `Settings → Export backup (.json)` downloads a dated copy. `Restore backup…` replaces the library after a two-step confirm.
+- `Erase everything…` **renames** the data file to `tierlist.json.erased-<timestamp>` — never deletes.
+
+The file is the same shape the old tierlist app exported, plus `version: 2`. Old exports
+import cleanly (v1 migrations are built in). Nothing from the old app's
+`localStorage` is touched — migrate via export/restore if you want to move copies around.
+
+## Frames — your peak moments
+
+Inside a title's details there's a **Frames** band. Two ways to fill it:
+
+- Click **+ Add frames** and pick images — they're uploaded straight into `data/screenshots/<Title>/`.
+- Or drop images into `data/screenshots/<Title>/` with your file manager — reopening the title shows them automatically.
+
+Drag frames to reorder (order is manual and stored in the title's record). Click one to view
+it fullscreen (arrows to travel, Esc to close). The × deletes the file from disk — two-step,
+since it's your data. Only image formats a browser renders: jpg, png, webp, gif, avif.
+In the lightbox you can attach an optional date/time to any frame (click `+ time` in the caption;
+it shows as a chip on the thumbnail — free text, so `2026-11-11` or `ep 7 · ~21:40` both work).
+Every title already has its folder (`data/screenshots/<Title>/`) — drag images in batches,
+they appear on next open.
+
+## Scoring — your system
+
+**Overall = love + craft + meaning, weighted by the active scoring preset** (default Balanced: love 50 + craft 30 + meaning 20; also Critics 20/60/20, Heart 70/10/20, Meaning-led 30/20/50 — Settings → Scoring preset)
+
+| Pillar | What it is |
+| --- | --- |
+| love 50 | Enjoyment |
+| craft 30 | weighted mean of the other 12 metrics, ×weights from Settings |
+| meaning 20 | Impact |
+
+A pillar with no scores drops out and its share is redistributed. Blank cells never count.
+`c` = conflicted (shown, never in math). `-1` clears a cell. Per-title weight overrides are
+in the data model (`item.weights`) and the Settings panel edits the global weights.
+Foggy and forgotten titles never get an Overall — they live in their own memory lane.
+
+## You — your stats
+
+The **You** view (key `3`) is computed live from scores you already entered — nothing is invented and nothing leaves the machine. Era drift (average Overall per era, with the n's), averages by category/type/status, your metric profile (what you score highest, what you leave blank, what you set ×2 but rarely use), love vs craft splits, marked-vs-calculated rating gaps, conflicted (`c`) cells, the memory lane, and everything not yet scored. Foggy/forgot titles never contribute an Overall anywhere. Click any title to open it. Titles also carry **alternative titles** from TMDB (original + localized names) — searchable on the wall, shown in details under “Also known as”, and editable there. Tag definitions are managed in **Settings → Tags** (rename/recolor/merge/delete with use-counts); the wall has a tag filter and a bulk “Tag multiple” mode.
+
+Keys: `/` search · `1`–`4` views · `a` add a title · `Esc` close · arrows move across the wall posters (Enter opens) · in details `←/→` travel titles, `↑/↓` hop metric boxes · `Enter` commits a cell. Wall also has poster Size (S/M/L), grouping, and hover quick actions (cycle status / watch-next).
+
+## Episodes — per-episode watching, scores and notes
+
+Series carry their own **Episodes** band in details, separate from the show's score: season picker (Specials included), episode search, sort (order / unwatched first / highest rated), stills and air dates, a progress bar with “up next”, **Mark watched** per episode, your own 0–10 / `c` / blank score per episode, and a note per episode — plus a clean **Grid view** (seasons as rows, episodes running horizontally across, your score in each cell, per-season average closing each row; click a cell to open the enlarged episode beside the grid). Detail panels open under a cinematic backdrop banner whose sampled colour bleeds downward through the panel (Nuvio-style dynamic tint, silent fallback when sampling fails). The **List | Grid tabs** switch modes, and the grid's coloured rating keys (Absolute Cinema → Garbage by default) are customisable — colour, label and threshold per band — in Settings → Episode grid bands, or via the legend's Customise shortcut. Episode scores never feed the show's Overall — they're a record of their own. Episode guides load from TMDB automatically when you open a series (and eagerly on app launch / via the enrich script below), then cache in your data file. The wall shows your next episode on the poster (e.g. `S02E04 next`), and **Your stats** gains an Episodes panel: totals, highest-rated episodes, what's in progress.
+
+**TVDB season splitting (optional, Settings → Integrations):** for anime TMDB often numbers everything as one long season while TVDB splits proper aired seasons. With a TVDB v4 key (+ subscriber PIN only if your key needs one), enrichment maps your TMDB episodes onto TVDB's grouping — matched by cumulative count and verified by title/air date, ambiguous matches rejected, coverage-gated so a bad mapping never applies. TMDB titles/stills/overviews stay primary (TVDB images only fill blank stills); your watched/rating/note data is never renumbered — the split is a display layer (`tvdbSeason/tvdbNumber` per episode, badge “TVDB seasons · TMDB data”).
+
+## MDBList sync — pull your watchlist in (read-only bridge)
+
+Settings → **Integrations**: paste your MDBList API key (mdblist.com → Preferences → API; free tier works), **Test connection**, then **Sync from MDBList…**. It pulls your MDBList watchlist, watched history, ratings and next-episode pointers (which themselves follow your Trakt/Simkl sync if you linked those to MDBList). Sync shows a **per-title checklist first** — tick exactly what comes in — then applies: new watched titles arrive as Completed with their watched date, watchlist titles as Planning, episode watched/rating records land on the show. MDBList's simple 1–10 rating is stored separately (`mdblistRating` + a platform chip) and your detailed scores always win. **Pull-only by design** — tierlist never writes back to MDBList. Keys live in your data file's `integrations` block, on this machine only.
+
+## Enrich everything, cache it
+
+Opening the app quietly backfills missing metadata for the whole library — posters/backdrops, IMDb/TVDB ids, seasons and **full episode guides** for every series, cast, trailer, runtime, TMDB score — and anime get a detached AniList score. Everything caches into `data/tierlist.json`, so later opens are instant. Titles you add fetch their rich data immediately too. Prefer the terminal? `node scripts/enrich.mjs` does the same full pull with progress output (atomic write, `.bak` kept, your words/scores/episode notes never overwritten).
+
+## Platforms vs you — detached scores, contrasted
+
+Platform numbers (TMDB, IMDb, MDBList, AniList) are **not your ratings** and never enter your Overall. In details they show as small chips beside your own score; in **Your stats → Platforms vs you** tierlist contrasts them: whose average sits closest to your Overall, and your “soft spots” — titles you rate 2.0+ above the platforms. Cast/trailer/runtime and external links (TMDB/IMDb/TVDB/Trailer) live in details too, plus an **AIOMetadata enrich** button (in the detail ⋯ menu, with Refresh metadata) that fills missing artwork/episode data from your metadata addon (Settings → Integrations: paste your *configured* instance base — the `/stremio/<uuid>` part of your manifest link; verified live 2026-12-13 that bare public roots serve no meta, see [docs/live-integrations.md](docs/live-integrations.md)).
+
+## Development
+
+```bash
+node --test tests/    # scoring, migrations, server roundtrip (sandboxed, never touches real data)
+python3 server.py 8765
+```
+
+Layout: `server.py` (stdlib HTTP, static + `/api/data` GET/PUT/DELETE, atomic writes) ·
+`src/` (front end, ES modules, no build step) · `seed/tierlist.json` (bundle loaded on first
+run only, after you click Import) · `tests/` · `data/` (your library; git-ignored by convention).
+
+TMDB needs your free key (Settings → TMDB; themoviedb.org → Settings → API) — no key is bundled in the source.
+
+**Privacy for contributors/forks:** `data/` (your library, API keys, screenshots) and
+`integration-keys.local.txt` are git-ignored and must never be committed — `.gitignore`
+enforces this. Note `seed/tierlist.json` is the bundled first-run library; replace it
+with your own demo data before publishing a fork you share publicly.

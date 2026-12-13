@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark light" />
+  <title>tierlist — your watchlist on the wall</title>
+  <meta name="description" content="A local poster wall for your watchlist. Your ratings, your weights, your notes — all yours, on your machine." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2242%22 cy=%2242%22 r=%2228%22 fill=%22%23D08A7C%22/><circle cx=%2258%22 cy=%2258%22 r=%2228%22 fill=%22%23100E13%22 stroke=%22%23D08A7C%22 stroke-width=%229%22/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="wordmark" href="#/wall" aria-label="tierlist — home">
+        <span class="wordmark-dot" aria-hidden="true"></span>tierlist
+      </a>
+      <div class="search" role="search">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="searchInput" type="text" autocomplete="off" spellcheck="false" placeholder="Search titles…  ( / )" aria-label="Search titles" />
+        <button id="searchClear" class="iconbtn search-clear" aria-label="Clear search" hidden>×</button>
+      <kbd>/</kbd>
+      </div>
+      <nav class="views" aria-label="Views">
+        <a href="#/wall" data-nav="wall" class="active">Library</a>
+        <a href="#/rate" data-nav="rate">Rate</a>
+        <a href="#/you" data-nav="you">Your stats</a>
+        <a href="#/settings" data-nav="settings">Settings</a>
+      </nav>
+      <div class="side-filters" aria-label="Library filters">
+        <div class="side-group"><h3>Era</h3><div id="sideEra"></div></div>
+        <div class="side-group"><h3>Status</h3><div id="sideStatus"></div></div>
+        <div class="side-group"><h3>Tags</h3><div id="sideTags"></div></div>
+      </div>
+      <div class="side-bottom">
+        <button id="addTitleBtn" class="btn btn-primary btn-addside">+ Add title</button>
+        <div class="side-row">
+          <span id="savedPill" class="saved" role="status" aria-live="polite">—</span>
+          <button id="themeToggle" class="iconbtn" aria-label="Toggle theme">
+            <svg id="iconMoon" class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+            <svg id="iconSun" class="icon" viewBox="0 0 24 24" aria-hidden="true" style="display:none"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+    <div class="content-col">
+      <div id="offlineBanner" class="offline-banner" role="alert" hidden>
+        <span>The tierlist server isn’t running — this is your last saved copy. Changes won’t be kept until you relaunch <strong>tierlist</strong>.</span>
+        <button id="offlineReload" class="btn-link" style="font-weight:600">Reload</button>
+      </div>
+      <main id="main" class="main" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <!-- welcome / first-run -->
+  <section id="welcome" class="welcome" hidden>
+    <div class="welcome-inner">
+      <h1 class="welcome-title">tierlist</h1>
+      <p class="welcome-sub">Posters and episode guides from TMDB (TVDB season splits and MDBList sync only if you add keys in Settings), your ratings, weights and notes saved to one JSON file on this machine. No account, no cloud, no analytics.</p>
+      <div class="welcome-actions">
+        <button id="welcomeImport" class="btn btn-primary btn-xl">Import my library</button>
+        <button id="welcomeRestore" class="btn btn-soft">Restore a backup…</button>
+        <button id="welcomeBlank" class="btn-link">Start blank instead</button>
+      </div>
+      <p id="welcomeMeta" class="welcome-meta"></p>
+    </div>
+  </section>
+  <input id="restoreFile" type="file" accept="application/json,.json" hidden />
+
+  <div id="addModal" class="add-modal" role="dialog" aria-modal="true" aria-label="Add a title" hidden>
+    <div class="add-panel">
+      <div class="add-head">
+        <h2>Add a title</h2>
+        <button class="iconbtn" data-close-add aria-label="Close">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <input id="addSearchInput" class="add-input" type="text" placeholder="Search TMDB — movies and series…" autocomplete="off" spellcheck="false" aria-label="Search TMDB" />
+      <div id="addResults" class="add-results" role="listbox" aria-label="Results"></div>
+      <p class="add-foot">Added as “Planning” with no scores yet. Rate it when you have watched it.</p>
+    </div>
+  </div>
+
+  <div id="frameNameModal" class="fname-overlay" role="dialog" aria-modal="true" aria-label="Name frames before adding" hidden>
+    <div class="fname-card">
+      <div class="fname-preview">
+        <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Frame preview" class="fname-img" />
+      </div>
+      <div class="fname-fields">
+        <h3>Name this frame <span class="fname-count" id="fnameCount"></span></h3>
+        <p class="fname-file" id="fnameFile"></p>
+        <div class="field">
+          <label for="fnameChars">Characters <span class="fname-opt">optional — comma separated</span></label>
+          <input id="fnameChars" type="text" placeholder="Light, Misa, L" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="field">
+          <label for="fnameTitle">Name <span class="fname-opt">optional — goes in parentheses</span></label>
+          <input id="fnameTitle" type="text" placeholder="evil_laugh" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="field">
+          <label for="fnameTime">Time <span class="fname-opt">optional — prefilled from the file</span></label>
+          <input id="fnameTime" type="text" placeholder="2026-11-11 14:48" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="fname-result"><code id="fnamePreviewName"></code></div>
+        <div class="fname-actions">
+          <button class="btn btn-ghost" id="fnameSkip" type="button">Skip</button>
+          <button class="btn btn-primary" id="fnameAdd" type="button">Add frame</button>
+        </div>
+        <p class="fname-foot">Esc closes and keeps what is added.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- detail modal -->
+  <div id="scrim" class="scrim" hidden></div>
+  <div id="detail" class="detail" role="dialog" aria-modal="true" aria-label="Title details" hidden></div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

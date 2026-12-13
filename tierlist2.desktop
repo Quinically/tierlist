@@ -1,0 +1,12 @@
+#!/usr/bin/env xdg-open
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Tierlist v2
+GenericName=Watchlist Poster Wall
+Comment=Your watchlist as a poster wall — scored your way, saved to one file
+Exec=/opt/tierlist/start.sh
+Icon=/opt/tierlist/tierlist2.svg
+Terminal=false
+Categories=AudioVideo;Video;
+Keywords=tierlist;watchlist;anime;series;films;ratings;tmdb;
