@@ -20,4 +20,4 @@ jobs:
           for f in src/js/*.js scripts/*.mjs; do node --check "$f"; done
           python3 -m py_compile server.py
       - name: unit tests
-        run: node --test tests/
+        run: node --test tests/*.test.mjs

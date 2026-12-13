@@ -101,7 +101,7 @@ Platform numbers (TMDB, IMDb, MDBList, AniList) are **not your ratings** and nev
 ## Development
 
 ```bash
-node --test tests/    # scoring, migrations, server roundtrip (sandboxed, never touches real data)
+node --test tests/*.test.mjs    # scoring, migrations, server roundtrip (sandboxed, never touches real data)
 python3 server.py 8765
 ```
 
