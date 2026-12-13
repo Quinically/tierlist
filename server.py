@@ -84,7 +84,9 @@ def folder_for(raw):
     except Exception:
         return None
     name = name.replace('\\', '-').replace('/', '-').strip()
-    name = re.sub(r'[\\/\x00-\x1f]', '-', name)
+    # ':' and friends are invalid in Windows folder names — sanitize
+    # them too so screenshot folders work on every platform.
+    name = re.sub(r'[\\/\x00-\x1f:*?"<>|]', '-', name)
     if not name or name in ('.', '..') or '..' in name:
         return None
     if len(name) > 120:

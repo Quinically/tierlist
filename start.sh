@@ -10,16 +10,28 @@ LOGFILE="$DIR/.tierlist2.log"
 PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { echo "tierlist: python 3 is required" >&2; exit 1; }
 
+# Linux reads /proc; macOS has no /proc, so fall back to ps there.
 is_ours() {
   [ -n "$1" ] && kill -0 "$1" 2>/dev/null || return 1
-  tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null | grep -q "server.py" 
+  if [ -r "/proc/$1/cmdline" ]; then
+    tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null | grep -q "server.py"
+  else
+    ps -p "$1" -o command= 2>/dev/null | grep -q "server.py"
+  fi
+}
+
+# Open the browser: macOS `open`, Linux `xdg-open`, neither is fatal.
+open_browser() {
+  if command -v open >/dev/null 2>&1; then open "$1" >/dev/null 2>&1 &
+  elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$1" >/dev/null 2>&1 &
+  fi
 }
 
 if [ -f "$PIDFILE" ]; then
   OLD="$(tr -cd '0-9' < "$PIDFILE")"
   if is_ours "$OLD"; then
     URL="http://localhost:$PORT/"
-    command -v xdg-open >/dev/null && xdg-open "$URL" >/dev/null 2>&1 &
+    open_browser "$URL"
     echo "tierlist: already running (pid $OLD) — opening $URL"
     exit 0
   fi
@@ -43,5 +55,5 @@ for _ in $(seq 1 40); do
 done
 echo "$SRV" > "$PIDFILE"
 URL="http://localhost:$PORT/"
-command -v xdg-open >/dev/null && xdg-open "$URL" >/dev/null 2>&1 &
+open_browser "$URL"
 echo "tierlist v2 on $URL"
