@@ -11,22 +11,95 @@ import {
   episodeList, episodeProgress, nextUnwatched,
   setEpisodeWatched, setEpisodeRating, setEpisodeNote,
   episodeCode, averageEpisodeRating, epKey,
-  displaySeasons, episodesByDisplaySeason, episodeGrid, epDisplaySeason, displaySorted, bandForScore,
+  displaySeasons, episodesByDisplaySeason, episodeGrid, epDisplaySeason, bandForScore,
+  defaultSeason, isPartiallyWatched, seasonSummaries,
 } from './episodes.js';
 import { fetchAndApplyTvdbSplit } from './tvdb.js';
 import { fetchTmdbById, applyTmdbRecord, fetchAllSeasonEpisodes } from './tmdb.js';
 import {
-  externalLinks, fetchAioMeta, applyAioMeta, fetchAniListForTitle, applyAniList, isAnimeLike,
+  externalLinks, fetchAniListForTitle, applyAniList, isAnimeLike,
+  ensureMDBListRatings, applyMDBListRatings,
 } from './integrations.js';
 
-const PLATFORM_LABELS = { tmdb: 'TMDB', imdb: 'IMDb', mdblist: 'MDBList', anilist: 'AniList', trakt: 'Trakt', simkl: 'Simkl' };
+// Detached platform scores as logo chips, in row order: one primary chip
+// (MDBList's aggregate when we have it, else TMDB's vote), then IMDb,
+// AniList, MyAnimeList (when rated), the Rotten Tomatoes critics +
+// Popcornmeter audience bundle, Letterboxd, and Metacritic. All values
+// are stored 0–10; format() renders each platform's native scale back
+// out (%, /100, /5). Icons are inline SVG (no runtime network), using the
+// fetched official glyph paths (Simple Icons: MDBList/IMDb/AniList/
+// MyAnimeList/Rotten Tomatoes). TMDB's logo IS a wordmark, so its cyan
+// rectangle + lettering is drawn directly; popcorn is drawn, Letterboxd
+// is its three tricolour dots, and the Metacritic M sits in its metascore
+// colour (green/yellow/red).
+const RT_TOMATO_ICON = `<svg class="platicon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fa320a" d="M5.866 0L4.335 1.262l2.082 1.8c-2.629-.989-4.842 1.4-5.012 2.338 1.384-.323 2.24-.422 3.344-.335-7.042 4.634-4.978 13.148-1.434 16.094 5.784 4.612 13.77 3.202 17.91-1.316C27.26 13.363 22.993.65 10.86 2.766c.107-1.17.633-1.503 1.243-1.602-.89-1.493-3.67-.734-4.556 1.374C7.52 2.602 5.866 0 5.866 0zM4.422 7.217H6.9c2.673 0 2.898.012 3.55.202 1.06.307 1.868.973 2.313 1.904.05.106.092.206.13.305l7.623.008.027 2.912-2.745-.024v7.549l-2.982-.016v-7.522l-2.127.016a2.92 2.92 0 0 1-1.056 1.134c-.287.176-.3.19-.254.264.127.2 2.125 3.642 2.125 3.659l-3.39.019-2.013-3.376c-.034-.047-.122-.068-.344-.084l-.297-.02.037 3.48-3.075-.038zm3.016 2.288l.024.338c.014.186.024.729.024 1.206v.867l.582-.025c.32-.013.695-.049.833-.078.694-.146 1.048-.478 1.087-1.018.027-.378-.063-.636-.303-.87-.318-.309-.761-.416-1.733-.418Z"/></svg>`;
+const RT_POPCORN_ICON = `<svg class="platicon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="6.5" r="3" fill="#f7d774"/><circle cx="12" cy="4.8" r="3.2" fill="#f7d774"/><circle cx="17" cy="6.5" r="3" fill="#f7d774"/><path fill="#e0342b" d="M5.5 9.5h13l-1.6 10.6a2 2 0 0 1-2 1.7H9.1a2 2 0 0 1-2-1.7L5.5 9.5Z"/><path fill="#fff" d="M9.6 9.5h1.6l.5 12.3H10L9.6 9.5Zm4 0h1.6l-.4 12.3h-1.7l.5-12.3Z"/></svg>`;
+const PLATFORM_META = {
+  mdblist: {
+    label: 'MDBList',
+    title: 'MDBList score — detached display data, never part of your Overall',
+    icon: `<svg class="platicon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#2e6be6" d="M1.928.029A2.47 2.47 0 0 0 .093 1.673c-.085.248-.09.629-.09 10.33s.005 10.08.09 10.33a2.51 2.51 0 0 0 1.512 1.558l.276.108h20.237l.277-.108a2.51 2.51 0 0 0 1.512-1.559c.085-.25.09-.63.09-10.33s-.005-10.08-.09-10.33A2.51 2.51 0 0 0 22.395.115l-.277-.109L12.117 0C6.615-.004 2.032.011 1.929.029m7.48 8.067 2.123 2.004v1.54c0 .897-.02 1.536-.043 1.527s-.92-.845-1.995-1.86c-1.071-1.01-1.962-1.84-1.977-1.84s-.024 1.91-.024 4.248v4.25H4.911V6.085h1.188l1.183.006zm9.729 3.93v5.94h-2.63l-.01-4.25-.013-4.25-1.907 1.795a367 367 0 0 1-1.98 1.864c-.076.056-.08-.047-.08-1.489v-1.555l2.127-1.995 2.122-1.995 1.187-.005h1.184z"/></svg>`,
+  },
+  tmdb: {
+    label: 'TMDB',
+    title: 'TMDB community score — not your rating, never part of your Overall',
+    icon: `<svg class="platicon platicon-wide" viewBox="0 0 32 16" aria-hidden="true"><rect width="32" height="16" rx="3" fill="#01b4e4"/><text x="16" y="11.5" text-anchor="middle" font-family="Arial, sans-serif" font-size="7.5" font-weight="800" fill="#fff">TMDB</text></svg>`,
+  },
+  anilist: {
+    label: 'AniList',
+    title: 'AniList community score — not your rating, never part of your Overall',
+    icon: `<svg class="platicon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#02a9ff" d="M24 17.53v2.421c0 .71-.391 1.101-1.1 1.101h-5l-.057-.165L11.84 3.736c.106-.502.46-.788 1.053-.788h2.422c.71 0 1.1.391 1.1 1.1v12.38H22.9c.71 0 1.1.392 1.1 1.101zM11.034 2.947l6.337 18.104h-4.918l-1.052-3.131H6.019l-1.077 3.131H0L6.361 2.948h4.673zm-.66 10.96-1.69-5.014-1.541 5.015h3.23z"/></svg>`,
+  },
+  imdb: {
+    label: 'IMDb',
+    title: 'IMDb rating — detached display data, never part of your Overall',
+    icon: `<svg class="platicon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f5c518" d="M22.3781 0H1.6218C.7411.0583.0587.7437.0018 1.5953l-.001 20.783c.0585.8761.7125 1.543 1.5559 1.6191A.337.337 0 0 0 1.6016 24h20.7971a.4579.4579 0 0 0 .0437-.002c.8727-.0768 1.5568-.8271 1.5568-1.7085V1.7098c0-.8914-.696-1.6416-1.584-1.7078A.3294.3294 0 0 0 22.3781 0zm0 .496a1.2144 1.2144 0 0 1 1.1252 1.2139v20.5797c0 .6377-.4875 1.1602-1.1045 1.2145H1.6016c-.5967-.0543-1.0645-.5297-1.1053-1.1258V1.6284C.5371 1.0185 1.0184.5364 1.6217.496h20.7564zM4.7954 8.2603v7.3636H2.8899V8.2603h1.9055zm6.5367 0v7.3636H9.6707v-4.9704l-.6711 4.9704H7.813l-.6986-4.8618-.0066 4.8618h-1.668V8.2603h2.468c.0748.4476.1492.9694.2307 1.5734l.2712 1.8713.4407-3.4447h2.4817zm2.9772 1.3289c.0742.0404.122.108.1417.2034.0279.0953.0345.3118.0345.6442v2.8548c0 .4881-.0345.7867-.0955.8954-.0609.1152-.2304.1695-.5018.1695V9.5211c.204 0 .3457.0205.4211.0681zm-.0211 6.0347c.4543 0 .8006-.0265 1.0245-.0742.2304-.0477.4204-.1357.5694-.2648.1556-.1218.2642-.298.3251-.5219.0611-.2238.1021-.6648.1021-1.3224v-2.5832c0-.6986-.0271-1.1668-.0742-1.4039-.041-.237-.1431-.4543-.3126-.6437-.1695-.1973-.4198-.3324-.7456-.421-.3191-.0808-.8542-.1285-1.7694-.1285h-1.4244v7.3636h2.3051zm5.14-1.7827c0 .3523-.0199.5762-.0544.6708-.033.0947-.1894.1424-.3046.1424-.1086 0-.19-.0477-.2238-.1351-.041-.0887-.0609-.2986-.0609-.6238v-1.9469c0-.3324.0199-.5423.0543-.6237.0338-.0808.1086-.122.2171-.122.1153 0 .2709.0412.3114.1425.041.0947.0609.2986.0609.6032v1.8926zm-2.4747-5.5809v7.3636h1.7157l.1152-.4675c.1556.1894.3251.3324.5152.4271.1828.0881.4608.1357.678.1357.3047 0 .5629-.0748.7802-.237.2165-.1562.3589-.3462.4198-.5628.0543-.2173.0887-.543.0887-.9841v-2.0675c0-.4409-.0139-.7324-.0344-.8681-.0199-.1357-.0742-.2781-.1695-.4204-.1021-.1425-.2437-.251-.4272-.3325-.1834-.0742-.3999-.1152-.6576-.1152-.2172 0-.4952.0477-.6846.1285-.1835.0887-.353.2238-.5086.4007V8.2603h-1.8309z"/></svg>`,
+  },
+  myanimelist: {
+    label: 'MyAnimeList',
+    title: 'MyAnimeList score — detached display data, never part of your Overall',
+    icon: `<svg class="platicon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#2e51a2" d="M14.921 6.479c-.82 0-3.683 0-4.947 3.156-.662 1.652-.986 4.812.876 7.886l1.934-1.41s-.767-1.095-1.083-3.191h2.897l.022 3.19h2.604V8.835h-2.581v2.043l-2.46-.023s.413-2.408 2.877-2.336h2.454l-.572-2.04ZM0 6.528v9.624h2.348v-5.84l2.031 2.664 2.047-2.652v5.828h2.336V6.528H6.437L4.368 9.474 2.31 6.528Zm18.447.022v9.583h5.022L24 14.09h-3.232V6.55Z"/></svg>`,
+  },
+  letterboxd: {
+    label: 'Letterboxd',
+    title: 'Letterboxd average (out of 5) — detached display data, never part of your Overall',
+    format: (v) => (v / 2).toFixed(1),
+    icon: `<svg class="platicon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="4.6" fill="#00e054"/><circle cx="12" cy="12" r="4.6" fill="#40bcf4"/><circle cx="19" cy="12" r="4.6" fill="#ff8000"/></svg>`,
+  },
+  metacritic: {
+    label: 'Metacritic',
+    title: 'Metascore (out of 100) — detached display data, never part of your Overall',
+    format: (v) => String(Math.round(v * 10)),
+    icon: (v) => {
+      const c = v >= 7.5 ? '#66cc33' : v >= 5 ? '#ffcc33' : '#ff0000';
+      return `<svg class="platicon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="${c}"/><text x="12" y="16.5" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="800" fill="${c === '#ffcc33' ? '#141414' : '#fff'}">M</text></svg>`;
+    },
+  },
+};
 function platformChipsHTML(item) {
-  const chips = Object.entries(item.externalRatings || {})
-    .filter(([, v]) => v !== null && v !== undefined)
-    .map(([k, v]) => `<span class="platform-chip" title="${PLATFORMS_TITLE[k] || k} community score — not your rating, never part of your Overall">${escapeHTML(PLATFORMS_TITLE[k] || k)} <b>${(+v).toFixed(1)}</b></span>`);
-  return chips.join('');
+  const ext = item.externalRatings || {};
+  const has = (k) => ext[k] !== null && ext[k] !== undefined && Number.isFinite(+ext[k]);
+  const chip = (k) => {
+    const m = PLATFORM_META[k];
+    const icon = typeof m.icon === 'function' ? m.icon(+ext[k]) : m.icon;
+    const val = m.format ? m.format(+ext[k]) : (+ext[k]).toFixed(1);
+    return `<span class="platform-chip" title="${m.title}"><span class="sr">${m.label}</span>${icon}<b>${val}</b></span>`;
+  };
+  const out = [];
+  const primary = has('mdblist') ? 'mdblist' : has('tmdb') ? 'tmdb' : null;
+  if (primary) out.push(chip(primary));
+  if (has('imdb')) out.push(chip('imdb'));
+  if (has('anilist')) out.push(chip('anilist'));
+  if (has('myanimelist')) out.push(chip('myanimelist'));
+  if (has('tomatoes') || has('popcorn')) {
+    const seg = (k, icon, sr) => has(k)
+      ? `<span class="sr">${sr}</span>${icon}<b>${Math.round(+ext[k] * 10)}%</b>` : '';
+    out.push(`<span class="platform-chip" title="Rotten Tomatoes critics / Popcornmeter audience — detached display data, never part of your Overall">${seg('tomatoes', RT_TOMATO_ICON, 'Rotten Tomatoes')}${has('tomatoes') && has('popcorn') ? '<span class="rt-sep" aria-hidden="true">·</span>' : ''}${seg('popcorn', RT_POPCORN_ICON, 'Popcornmeter')}</span>`);
+  }
+  if (has('letterboxd')) out.push(chip('letterboxd'));
+  if (has('metacritic')) out.push(chip('metacritic'));
+  return out.join('');
 }
-const PLATFORMS_TITLE = PLATFORM_LABELS;
 
 // Readable text colour on a band colour (luminance threshold).
 function bandTextOn(hex) {
@@ -40,6 +113,11 @@ const MUTED_PALETTE = ['#8A8A96', '#6FA287', '#6FA3A0', '#7C7CA8', '#A05C5C', '#
 
 let travelOrder = null;
 let detailInvoker = null;
+// Session-only memory for the episode season picker: the season you last
+// browsed to per title. Only honoured while a show is partially watched —
+// unwatched/fully-watched titles always land on the first season. Never
+// persisted: the data file stays display-free of picker state.
+const seasonByItem = new Map();
 
 export function openDetail(itemId, onChange, orderOverride) {
   const s = getState();
@@ -55,6 +133,7 @@ export function openDetail(itemId, onChange, orderOverride) {
   }
   const drawer = document.getElementById('detail');
   const scrim = document.getElementById('scrim');
+  if (drawer._closeTimer) { clearTimeout(drawer._closeTimer); drawer._closeTimer = null; }
   detailInvoker = document.activeElement;
   drawer.innerHTML = `<div class="detail-frame">${detailHTML(item, s)}</div>`;
   applyHeroTint(drawer, item.backdrop || item.image || '');
@@ -65,7 +144,7 @@ export function openDetail(itemId, onChange, orderOverride) {
   void drawer.offsetWidth;
   drawer.classList.add('open');
   bindDetail(drawer, item, s, onChange);
-  drawer.querySelector('.detail-close').focus();
+  drawer.querySelector('#detailMenuBtn')?.focus();
 }
 
 export function closeDetail() {
@@ -74,9 +153,11 @@ export function closeDetail() {
   const scrim = document.getElementById('scrim');
   document.body.classList.remove('lock-scroll');
   drawer.classList.remove('open');
-  scrim.hidden = true;
   if (detailInvoker && detailInvoker.isConnected && detailInvoker.focus) detailInvoker.focus();
-  setTimeout(() => { drawer.hidden = true; }, 260);
+  // Scrim hides with the frame at the end of its exit transition, not
+  // instantly — otherwise the panel fades against the undimmed wall.
+  if (drawer._closeTimer) clearTimeout(drawer._closeTimer);
+  drawer._closeTimer = setTimeout(() => { drawer.hidden = true; scrim.hidden = true; }, 260);
 }
 
 // Deep bleed: sample the backdrop's dominant colour (canvas, cached per
@@ -96,9 +177,11 @@ function applyHeroTint(drawer, bgUrl) {
   img.crossOrigin = 'anonymous';
   // TMDB's CDN sends no CORS header, so sample via the local server's
   // allowlisted proxy (same-origin, canvas stays clean). Other hosts are
-  // sampled directly and fail silently if CORS blocks them.
+  // sampled directly and fail silently if CORS blocks them. TMDB art is
+  // re-sized to w185 first — a 28×16 average needs no more, and the tiny
+  // thumbnail lands in a fraction of the full backdrop's download time.
   const srcUrl = /^https:\/\/image\.tmdb\.org\//i.test(bgUrl)
-    ? `/api/proxy-image?u=${encodeURIComponent(bgUrl)}`
+    ? `/api/proxy-image?u=${encodeURIComponent(bgUrl.replace(/(\/t\/p\/)(?:w\d+|original)(\/)/i, '$1w185$2'))}`
     : bgUrl;
   img.onload = () => {
     let tint = null;
@@ -132,7 +215,6 @@ const CATEGORIES = [
 function detailHTML(item, s) {
   const heroBg = item.backdrop || item.image || '';
   const ov = itemOverall(item, s.metrics, pillarShares(s));
-  const sh = pillarShares(s);
   const pillars = pillarBreakdown(item, s.metrics);
   const metrics = s.metrics;
   const ejId = metrics.find(m => (m.name || '').toLowerCase() === 'enjoyment')?.id;
@@ -141,53 +223,51 @@ function detailHTML(item, s) {
 
   return `
     <div class="detail-topbtns">
-      <button class="iconbtn" id="detailPrev" aria-label="Previous title (left arrow)"><svg class="icon" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
-      <button class="iconbtn" id="detailNext" aria-label="Next title (right arrow)"><svg class="icon" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
       <div class="detail-menuwrap">
         <button class="iconbtn" id="detailMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Title actions">
           <svg class="icon" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>
         </button>
         <div class="detail-menu" id="detailMenu" role="menu" aria-label="Title actions" hidden>
           <button class="detail-menu-item" type="button" id="refreshMetaBtn" role="menuitem">Refresh metadata<span class="menu-sub">TMDB posters/episodes + TVDB season split</span></button>
-          <button class="detail-menu-item" type="button" id="aioEnrichBtn" role="menuitem">AIOMetadata enrich<span class="menu-sub">fill missing artwork/episodes from your configured instance</span></button>
           <button class="detail-menu-item" type="button" id="bandSettingsBtn" role="menuitem">Episode grid bands…<span class="menu-sub">colours &amp; labels for the grid (Settings)</span></button>
           <p class="menu-note" id="enrichNote"></p>
         </div>
       </div>
-      <button class="iconbtn detail-close" aria-label="Close details">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
     </div>
     <div class="detail-hero${heroBg ? ' has-backdrop' : ''}">
       <div class="detail-hero-bg" aria-hidden="true">${heroBg ? `<img src="${escapeHTML(heroBg)}" alt="">` : ''}<span class="detail-hero-scrim"></span></div>
     <div class="detail-head2">
-      ${item.image
-        ? `<img class="detail-thumb" src="${escapeHTML(item.image)}" alt="Poster for ${escapeHTML(item.title)}">`
-        : `<div class="detail-thumb card-fallback">${escapeHTML(item.title)}</div>`}
+      <div class="detail-postercol">
+        ${item.image
+          ? `<img class="detail-thumb" src="${escapeHTML(item.image)}" alt="Poster for ${escapeHTML(item.title)}">`
+          : `<div class="detail-thumb card-fallback">${escapeHTML(item.title)}</div>`}
+        <div class="platform-chips" id="platformChips">${platformChipsHTML(item)}</div>
+      </div>
       <div class="detail-head-main">
-        <h2>${escapeHTML(item.title)}</h2>
+        <div class="detail-titlewrap">
+          ${item.logoUrl ? `<img class="detail-logo" src="${escapeHTML(item.logoUrl)}" alt="${escapeHTML(item.title)}" onerror="this.parentNode.querySelector('h2').classList.remove('logo-sr');this.remove()">` : ''}
+          <h2${item.logoUrl ? ' class="logo-sr"' : ''}>${escapeHTML(item.title)}</h2>
+        </div>
         <div class="detail-meta">
           ${escapeHTML(item.year || '—')} · ${item.type === 'tv' ? 'series' : 'film'}${item.tmdbStatus ? ` · ${escapeHTML(item.tmdbStatus)}` : ''}<br/>
           ${(item.genres || []).slice(0, 4).map(escapeHTML).join(' · ') || '&nbsp;'}
         </div>
-        ${item.overview ? `<p class="detail-overview">${escapeHTML(item.overview)}</p>` : ''}
-        ${item.cast?.length ? `<p class="detail-cast">${escapeHTML(item.cast.slice(0, 5).join(' · '))}</p>` : ''}
+        ${item.overview ? `<div class="detail-overviewwrap"><button type="button" class="detail-overviewbtn" id="detailOverviewBtn" aria-expanded="false" aria-controls="detailOverview">More</button><p class="detail-overview" id="detailOverview">${escapeHTML(item.overview)}</p></div>` : ''}
         <div class="detail-runtime">${[
           item.runtimeMinutes ? `${item.runtimeMinutes} min` : '',
           displaySeasons(item).length ? `${displaySeasons(item).length} season${displaySeasons(item).length === 1 ? '' : 's'} · ${displaySeasons(item).reduce((a, x) => a + (+x.episodeCount || 0), 0)} episodes` : '',
           item.nextEpisode ? `Next ${episodeCode(item.nextEpisode)}${item.nextEpisode.airDate ? ` · ${escapeHTML(item.nextEpisode.airDate)}` : ''}` : '',
         ].filter(Boolean).join(' · ')}</div>
-        <div class="platform-chips" id="platformChips">${platformChipsHTML(item)}</div>
         <div class="detail-links">${externalLinks(item).map(l => `<a class="detail-link" href="${escapeHTML(l.href)}" target="_blank" rel="noopener">${escapeHTML(l.label)} ↗</a>`).join('')}</div>
       </div>
       <div class="detail-head-score">
         <div class="overall-num ${ov === null ? 'empty' : ''}" id="ovNum">${ov === null ? (item.foggy || item.forgot ? 'memory lane' : 'unscored') : ov.toFixed(1)}</div>
+        <div class="overall-meter" aria-hidden="true"><span class="overall-meter-fill" id="ovMeterFill" style="width:${ov === null ? 0 : ov * 10}%"></span></div>
         <div class="pillars">
           <div class="pillar"><b id="pillLove">${pillars.love ?? '—'}</b>love</div>
           <div class="pillar"><b id="pillCraft">${pillars.craft ?? '—'}</b>craft</div>
           <div class="pillar"><b id="pillMean">${pillars.meaning ?? '—'}</b>meaning</div>
         </div>
-        <p class="overall-cap">love ${Math.round(sh.love * 100)} · craft ${Math.round(sh.craft * 100)} · meaning ${Math.round(sh.meaning * 100)}</p>
       </div>
     </div>
     </div>
@@ -292,8 +372,14 @@ function detailHTML(item, s) {
             <button type="button" role="tab" data-ep-view="list" aria-selected="true">List</button>
             <button type="button" role="tab" data-ep-view="grid" aria-selected="false">Grid</button>
           </div>
-          <label class="hidden-count" for="epSeasonSelect">Season</label>
-          <select id="epSeasonSelect" class="select" aria-label="Season"></select>
+          <div class="ep-seasonwrap" id="epSeasonWrap">
+            <span class="hidden-count">Season</span>
+            <button type="button" class="ep-seasonbtn" id="epSeasonBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="Season">
+              <span id="epSeasonBtnText">Season 1</span>
+              <svg class="icon ep-seasonchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="ep-seasonmenu" id="epSeasonMenu" role="listbox" aria-label="Season" hidden></div>
+          </div>
           <input id="epSearch" type="search" placeholder="Search episodes…" aria-label="Search episodes" autocomplete="off" />
           <label class="hidden-count" for="epSortSelect">Sort</label>
           <select id="epSortSelect" class="select" aria-label="Sort episodes">
@@ -345,19 +431,73 @@ function tagChipsHTML(item, s, filter = '') {
 
 function bindEpisodes(band, item, s, save) {
   const listEl = band.querySelector('#epList');
-  const seasonSel = band.querySelector('#epSeasonSelect');
+  const seasonWrap = band.querySelector('#epSeasonWrap');
+  const seasonBtn = band.querySelector('#epSeasonBtn');
+  const seasonBtnText = band.querySelector('#epSeasonBtnText');
+  const seasonMenu = band.querySelector('#epSeasonMenu');
   const searchEl = band.querySelector('#epSearch');
   const sortSel = band.querySelector('#epSortSelect');
   const countEl = band.querySelector('#episodesCount');
   const fillEl = band.querySelector('#epProgressFill');
   const wrapEl = band.querySelector('#epProgressWrap');
   const nextLine = band.querySelector('#epNextLine');
-  const nx = nextUnwatched(item);
-  const lastSeason = [...displaySorted(item)].reverse().find(e => e.watched) ? epDisplaySeason([...displaySorted(item)].reverse().find(e => e.watched)) : null;
+  const seasonLabel = (n) => (n === 0 ? 'Specials' : `Season ${n}`);
+  // Landing: first season when unwatched/fully watched, the frontier
+  // ("current") season while partially watched — unless you already
+  // browsed elsewhere this session, which wins for partially watched.
+  const landing = defaultSeason(item);
+  const remembered = seasonByItem.get(item.id);
   const state = {
-    season: nx ? epDisplaySeason(nx) : lastSeason ?? displaySeasons(item)[0]?.number ?? 1,
+    season: isPartiallyWatched(item) && remembered !== undefined
+      && displaySeasons(item).some(x => x.number === remembered) ? remembered : landing,
     query: '', sort: 'order', view: 'list', selectedKey: null,
   };
+
+  // Season picker: a styled menu in place of the native <select>, whose
+  // popup belongs to the browser (Chromium blue highlight and all).
+  function setSeasonMenuOpen(open) {
+    seasonMenu.hidden = !open;
+    seasonBtn.setAttribute('aria-expanded', String(open));
+    seasonWrap.classList.toggle('is-open', open);
+    if (open) {
+      // Flip above the button when the panel would spill past the frame's
+      // bottom edge (the frame scrolls, so a downward panel just clips).
+      const frame = seasonWrap.closest('.detail-frame');
+      if (frame) {
+        const r = seasonBtn.getBoundingClientRect();
+        const fr = frame.getBoundingClientRect();
+        const mh = Math.min(seasonMenu.scrollHeight || 0, 300);
+        seasonMenu.classList.toggle('is-up', r.bottom + 6 + mh > fr.bottom - 8);
+      }
+      const sel = seasonMenu.querySelector('[aria-selected="true"]') || seasonMenu.querySelector('.ep-seasonopt');
+      sel?.focus();
+    }
+  }
+  function paintSeasonMenu(seasonOpts) {
+    const sums = new Map(seasonSummaries(item).map(x => [x.season, x]));
+    const partial = isPartiallyWatched(item);
+    seasonBtnText.textContent = seasonLabel(state.season);
+    seasonMenu.innerHTML = seasonOpts.map(n => {
+      const sum = sums.get(n);
+      const total = sum ? (sum.total || sum.known || 0) : 0;
+      const meta = total ? `${sum.watched}/${total}` : '';
+      const cur = partial && n === landing ? '<span class="ep-seasonmenu-cur">current</span>' : '';
+      const sel = n === state.season;
+      const aria = total ? `${seasonLabel(n)}, ${sum.watched} of ${total} watched` : seasonLabel(n);
+      return `<button type="button" role="option" aria-selected="${sel}" aria-label="${escapeHTML(aria)}" class="ep-seasonopt${sel ? ' is-selected' : ''}" data-season="${n}">
+        <span class="ep-seasonopt-check" aria-hidden="true">${sel ? '✓' : ''}</span>
+        <span class="ep-seasonopt-name">${escapeHTML(seasonLabel(n))}</span>${cur}
+        ${meta ? `<span class="ep-seasonmenu-meta">${escapeHTML(meta)}</span>` : ''}
+      </button>`;
+    }).join('');
+  }
+  function pickSeason(n) {
+    setSeasonMenuOpen(false);
+    state.season = n;
+    seasonByItem.set(item.id, n);
+    renderList();
+    seasonBtn.focus();
+  }
 
   // Live UI refresh while typing an episode score: header counts plus the
   // grid cell + season AVG repaint immediately, without a full re-render
@@ -466,7 +606,7 @@ function bindEpisodes(band, item, s, save) {
     const seasons = displaySeasons(item).map(s => s.number);
     const seasonOpts = seasons.length ? seasons : [state.season];
     if (!seasonOpts.includes(state.season)) state.season = seasonOpts[0];
-    seasonSel.innerHTML = seasonOpts.map(n => `<option value="${n}" ${n === state.season ? 'selected' : ''}>${n === 0 ? 'Specials' : `Season ${n}`}</option>`).join('');
+    paintSeasonMenu(seasonOpts);
     const prog = episodeProgress(item);
     paintCounts();
     const pct = prog.pct ?? 0;
@@ -519,7 +659,33 @@ function bindEpisodes(band, item, s, save) {
     band.querySelectorAll('[data-ep-view]').forEach(t => t.setAttribute('aria-selected', String(t === tab)));
     renderList();
   }));
-  seasonSel.addEventListener('change', () => { state.season = +seasonSel.value; renderList(); });
+  seasonBtn.addEventListener('click', () => setSeasonMenuOpen(seasonMenu.hidden));
+  seasonBtn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' && seasonMenu.hidden) { e.preventDefault(); setSeasonMenuOpen(true); }
+  });
+  seasonMenu.addEventListener('click', (e) => {
+    const opt = e.target.closest('[data-season]');
+    if (opt) pickSeason(+opt.dataset.season);
+  });
+  seasonWrap.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !seasonMenu.hidden) {
+      e.preventDefault();
+      setSeasonMenuOpen(false);
+      seasonBtn.focus();
+    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.target !== seasonBtn) {
+      e.preventDefault();
+      const opts = [...seasonMenu.querySelectorAll('.ep-seasonopt')];
+      opts[opts.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1)]?.focus();
+    }
+  });
+  const drawerEl = band.closest('#detail');
+  if (drawerEl) {
+    if (drawerEl._epSeasonOutside) drawerEl.removeEventListener('click', drawerEl._epSeasonOutside);
+    drawerEl._epSeasonOutside = (e) => {
+      if (!seasonMenu.hidden && !e.target.closest('#epSeasonWrap')) setSeasonMenuOpen(false);
+    };
+    drawerEl.addEventListener('click', drawerEl._epSeasonOutside);
+  }
   searchEl?.addEventListener('input', () => { state.query = searchEl.value; renderList(); });
   sortSel?.addEventListener('change', () => { state.sort = sortSel.value; renderList(); });
 
@@ -609,14 +775,47 @@ function bindDetail(drawer, item, s, onChange) {
     const numEl = drawer.querySelector('#ovNum');
     numEl.textContent = ov === null ? (item.foggy || item.forgot ? 'memory lane' : 'unscored') : ov.toFixed(1);
     numEl.classList.toggle('empty', ov === null);
+    const meterFill = drawer.querySelector('#ovMeterFill');
+    if (meterFill) meterFill.style.width = ov === null ? '0%' : `${ov * 10}%`;
     drawer.querySelector('#pillLove').textContent = p.love ?? '—';
     drawer.querySelector('#pillCraft').textContent = p.craft ?? '—';
     drawer.querySelector('#pillMean').textContent = p.meaning ?? '—';
   };
 
-  drawer.querySelector('.detail-close').addEventListener('click', () => closeDetail());
+  // Overview: fully hidden by default — no text at all, just the More
+  // button. Expanding animates max-height 0 → measured full height, then
+  // clears the inline cap so the text reflows naturally with the panel.
+  const ovEl = drawer.querySelector('#detailOverview');
+  const ovBtn = drawer.querySelector('#detailOverviewBtn');
+  if (ovEl && ovBtn) {
+    let ovOpen = false;
+    let ovTimer = null;
+    const settleOv = () => { ovEl.style.maxHeight = ''; };
+    ovEl.addEventListener('transitionend', (e) => { if (e.propertyName === 'max-height') settleOv(); });
+    ovBtn.addEventListener('click', () => {
+      ovOpen = !ovOpen;
+      ovBtn.setAttribute('aria-expanded', String(ovOpen));
+      ovBtn.textContent = ovOpen ? 'Less' : 'More';
+      clearTimeout(ovTimer);
+      ovTimer = setTimeout(settleOv, 420);
+      if (ovOpen) {
+        ovEl.classList.add('is-open');
+        const to = ovEl.scrollHeight;
+        ovEl.style.maxHeight = '0px';
+        requestAnimationFrame(() => { ovEl.style.maxHeight = `${to}px`; });
+      } else {
+        ovEl.style.maxHeight = `${ovEl.scrollHeight}px`;
+        requestAnimationFrame(() => {
+          ovEl.classList.remove('is-open');
+          ovEl.style.maxHeight = '0px';
+        });
+      }
+    });
+  }
 
-  // Arrow travel: left/right between titles (current view order), up/down hops metric boxes.
+  // No close/prev/next buttons (owner call) — Esc, scrim click, and
+  // ←/→ keyboard travel remain. Arrow travel: left/right between titles
+  // (current view order), up/down hops metric boxes.
   if (drawer._travel) drawer.removeEventListener('keydown', drawer._travel);
   drawer._travel = (e) => {
     if (e.altKey) return; // Alt+arrows belong to frames reorder etc.
@@ -641,14 +840,6 @@ function bindDetail(drawer, item, s, onChange) {
     openDetail(nxt, onChange, order);
   };
   drawer.addEventListener('keydown', drawer._travel);
-  const travelTo = (dir) => {
-    const order = travelOrder?.length ? travelOrder : s.library.map(x => x.id);
-    const idx = order.indexOf(item.id);
-    const nxt = order[idx + dir];
-    if (nxt) openDetail(nxt, onChange, order);
-  };
-  drawer.querySelector('#detailPrev')?.addEventListener('click', () => travelTo(-1));
-  drawer.querySelector('#detailNext')?.addEventListener('click', () => travelTo(1));
   if (drawer._trap) drawer.removeEventListener('keydown', drawer._trap);
   drawer._trap = (e) => {
     if (e.key !== 'Tab') return;
@@ -712,6 +903,7 @@ function bindDetail(drawer, item, s, onChange) {
     try {
       const r = await fetchTmdbById(item.tmdbId, item.type === 'movie' ? 'movie' : 'tv', s);
       applyTmdbRecord(item, r);
+      item.logoCheckedAt = new Date().toISOString(); // logo rides along in the same pull
       if (item.type === 'tv') {
         await fetchAllSeasonEpisodes(item, s);
         try { await fetchAndApplyTvdbSplit(item, s); } catch { /* TVDB split re-apply is a bonus grouping */ }
@@ -724,26 +916,28 @@ function bindDetail(drawer, item, s, onChange) {
       if (enrichNote) enrichNote.textContent = `refresh failed (${err.message})`;
     } finally { btn.disabled = false; }
   });
-  drawer.querySelector('#aioEnrichBtn')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    if (enrichNote) enrichNote.textContent = 'asking AIOMetadata…';
-    try {
-      const meta = await fetchAioMeta(s.integrations?.aiometadata?.baseUrl, item);
-      if (!meta) { if (enrichNote) enrichNote.textContent = 'AIOMetadata returned nothing — check Settings → Integrations: the base must be your configured instance (…/stremio/<uuid>), a bare public root serves no meta'; return; }
-      const changedMeta = applyAioMeta(item, meta);
-      if (changedMeta) { save(); paintChips(); epView?.renderList(); }
-      if (enrichNote) enrichNote.textContent = changedMeta ? 'filled gaps from AIOMetadata' : 'AIOMetadata had nothing new — your data wins';
-    } catch (err) {
-      if (enrichNote) enrichNote.textContent = `AIOMetadata failed (${err.message})`;
-    } finally { btn.disabled = false; }
-  });
   // AniList is fully detached (not your rating) — fetched automatically for
   // anime, shown only as a contrasted platform chip.
   if (isAnimeLike(item) && !item.anilist) {
     fetchAniListForTitle(item.title)
       .then(a => { if (a && applyAniList(item, a)) { saveSoon(); paintChips(); } })
       .catch(() => { /* bonus only */ });
+  }
+  // MDBList ratings likewise detached — the aggregate score plus IMDb /
+  // MAL / Rotten Tomatoes / Letterboxd / Metacritic, fetched once per title
+  // (key from Settings, no-op without one) and cached fill-missing in
+  // externalRatings. mdblistRatingsAt marks the attempt so titles with
+  // legitimately-empty sources don't re-fetch on every open (quota).
+  if ((item.tmdbId || item.imdbId) && !item.mdblistRatingsAt) {
+    ensureMDBListRatings(item, s.integrations?.mdblist?.apiKey)
+      .then(ratings => {
+        if (ratings === null) return;
+        item.mdblistRatingsAt = new Date().toISOString();
+        applyMDBListRatings(item, ratings);
+        saveSoon();
+        paintChips();
+      })
+      .catch(() => { /* bonus only — retried next open */ });
   }
 
   drawer.querySelectorAll('.metric-input').forEach(input => {

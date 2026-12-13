@@ -67,7 +67,7 @@ EOF
   <key>CFBundleExecutable</key><string>tierlist-launcher</string>
   <key>CFBundleIdentifier</key><string>local.tierlist.app</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleShortVersionString</key><string>0.2.0</string>
   <key>LSMinimumSystemVersion</key><string>10.13</string>
 </dict>
 </plist>
@@ -118,6 +118,7 @@ Comment=Your watchlist as a poster wall — scored your way, saved to one file
 Exec="$APP_DIR/start.sh"
 Icon=$APP_DIR/tierlist2.svg
 Terminal=false
+StartupNotify=true
 Categories=AudioVideo;Video;
 Keywords=tierlist;watchlist;anime;series;films;ratings;tmdb;
 EOF

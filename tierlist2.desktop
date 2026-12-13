@@ -8,5 +8,6 @@ Comment=Your watchlist as a poster wall — scored your way, saved to one file
 Exec=/opt/tierlist/start.sh
 Icon=/opt/tierlist/tierlist2.svg
 Terminal=false
+StartupNotify=true
 Categories=AudioVideo;Video;
 Keywords=tierlist;watchlist;anime;series;films;ratings;tmdb;

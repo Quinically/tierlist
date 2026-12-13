@@ -8,14 +8,14 @@ export const STORAGE_VERSION = 2;
 
 // External community scores (IMDb/TMDB/MDBList/AniList…). Display only —
 // they never feed itemOverall. Numbers 0–10, invalid entries dropped.
-const EXTERNAL_KEYS = ['imdb', 'tmdb', 'mdblist', 'anilist', 'trakt', 'simkl', 'tvdb'];
+const EXTERNAL_KEYS = ['imdb', 'tmdb', 'mdblist', 'anilist', 'trakt', 'simkl', 'tvdb', 'myanimelist', 'tomatoes', 'popcorn', 'letterboxd', 'metacritic'];
 export function cleanExternalRatings(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const out = {};
   for (const k of EXTERNAL_KEYS) {
     const v = raw[k];
     const n = v && typeof v === 'object' ? Number(v.value) : Number(v);
-    if (Number.isFinite(n) && v !== '' && v !== null && v !== undefined) out[k] = Math.round(Math.max(0, Math.min(10, n)) * 10) / 10;
+    if (Number.isFinite(n) && n > 0 && v !== '' && v !== null && v !== undefined) out[k] = Math.round(Math.min(10, n) * 10) / 10;
   }
   return out;
 }
@@ -57,7 +57,6 @@ export function cleanIntegrations(raw, doc = {}) {
   const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
   const pick = (obj, fallback = '') => (typeof obj === 'string' ? obj : fallback);
   const mdblist = (src.mdblist && typeof src.mdblist === 'object') ? src.mdblist : {};
-  const aiometadata = (src.aiometadata && typeof src.aiometadata === 'object') ? src.aiometadata : {};
   const aiostreams = (src.aiostreams && typeof src.aiostreams === 'object') ? src.aiostreams : {};
   const tvdb = (src.tvdb && typeof src.tvdb === 'object') ? src.tvdb : {};
   return {
@@ -66,9 +65,6 @@ export function cleanIntegrations(raw, doc = {}) {
       apiKey: pick(mdblist.apiKey, pick(doc.mdblistApiKey, '')),
       lastSyncAt: pick(mdblist.lastSyncAt, ''),
       lastActivities: (mdblist.lastActivities && typeof mdblist.lastActivities === 'object') ? mdblist.lastActivities : null,
-    },
-    aiometadata: {
-      baseUrl: pick(aiometadata.baseUrl, pick(doc.aioMetadataBase, 'https://aiometadata.elfhosted.com')),
     },
     aiostreams: {
       baseUrl: pick(aiostreams.baseUrl, pick(doc.aioStreamsBase, '')),
@@ -161,9 +157,9 @@ const ITEM_DEFAULTS = () => ({
   imdbId: '', tvdbId: null,
   seasons: [], episodes: {}, nextEpisode: null,
   tvdbSeasons: [], seasonSplit: '', seasonSplitAt: '',
-  mdblistRating: null, mdblistState: '', mdblistSyncedAt: '',
+  mdblistRating: null, mdblistState: '', mdblistSyncedAt: '', mdblistRatingsAt: '',
   externalRatings: {}, trailerYoutube: '', runtimeMinutes: null,
-  cast: [], logoUrl: '', anilist: null, tmdbVote: null,
+  logoUrl: '', logoCheckedAt: '', anilist: null, tmdbVote: null,
 });
 
 const STATUS_FIX = { pending: 'planning' };
@@ -262,17 +258,21 @@ export function normalizeItem(raw) {
     ? Math.round(Math.max(0, Math.min(10, +it.mdblistRating)) * 10) / 10 : null;
   it.mdblistState = ['watchlist', 'watched'].includes(it.mdblistState) ? it.mdblistState : '';
   it.mdblistSyncedAt = typeof it.mdblistSyncedAt === 'string' ? it.mdblistSyncedAt : '';
+  it.mdblistRatingsAt = typeof it.mdblistRatingsAt === 'string' ? it.mdblistRatingsAt.slice(0, 40) : '';
   it.externalRatings = cleanExternalRatings(it.externalRatings);
   if (it.mdblistRating !== null && it.externalRatings.mdblist === undefined) it.externalRatings.mdblist = it.mdblistRating;
   it.trailerYoutube = typeof it.trailerYoutube === 'string' ? it.trailerYoutube.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24) : '';
   it.runtimeMinutes = Number.isFinite(+it.runtimeMinutes) && +it.runtimeMinutes > 0 ? Math.trunc(+it.runtimeMinutes) : null;
-  it.cast = Array.isArray(it.cast) ? it.cast.map(String).filter(Boolean).slice(0, 12) : [];
   it.logoUrl = typeof it.logoUrl === 'string' ? it.logoUrl.slice(0, 600) : '';
+  it.logoCheckedAt = typeof it.logoCheckedAt === 'string' ? it.logoCheckedAt.slice(0, 40) : '';
+  delete it.cast; // people credits removed entirely (owner call) — display + fetch gone
   it.tmdbVote = Number.isFinite(+it.tmdbVote) && it.tmdbVote !== null && it.tmdbVote !== '' && it.tmdbVote !== undefined ? +it.tmdbVote : null;
   if (it.anilist && typeof it.anilist === 'object') {
     const a = it.anilist;
     it.anilist = {
-      score: Number.isFinite(+a.score) ? Math.round(Math.max(0, Math.min(10, +a.score)) * 10) / 10 : null,
+      // null/0 = unrated on AniList (+null is 0, which used to mint a bogus 0.0 chip)
+      score: a.score !== null && a.score !== '' && a.score !== undefined && Number.isFinite(+a.score) && +a.score > 0
+        ? Math.round(Math.min(10, +a.score) * 10) / 10 : null,
       episodes: Number.isFinite(+a.episodes) ? Math.trunc(+a.episodes) : null,
       status: String(a.status || '').slice(0, 40),
       siteUrl: typeof a.siteUrl === 'string' ? a.siteUrl.slice(0, 300) : '',

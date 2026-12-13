@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blankStore, normalizeItem, normalizeStore } from '../src/js/migrate.js';
-import { normalizeTmdb, normalizeSeasonEpisodes } from '../src/js/tmdb.js';
+import { normalizeTmdb, normalizeSeasonEpisodes, pickTmdbLogo } from '../src/js/tmdb.js';
 import { computeInsights } from '../src/js/insights.js';
 
 test('normalizeItem cleans episodes/seasons/external fields, defaults new shape', () => {
@@ -24,6 +24,7 @@ test('normalizeItem cleans episodes/seasons/external fields, defaults new shape'
   assert.equal(it.externalRatings.mdblist, 10);
   assert.equal(it.externalRatings.anilist, 8.8);
   assert.equal(it.anilist.episodes, 24);
+  assert.equal(it.cast, undefined); // people credits removed entirely
   const bare = normalizeItem({ title: 'Bare' });
   assert.deepEqual(bare.episodes, {});
   assert.deepEqual(bare.seasons, []);
@@ -35,14 +36,14 @@ test('normalizeItem cleans episodes/seasons/external fields, defaults new shape'
 test('normalizeStore carries integrations with sane defaults + legacy flat keys', () => {
   const s = normalizeStore({ ...blankStore(), integrations: { mdblist: { apiKey: 'k1', lastSyncAt: '2026-01-01' } } });
   assert.equal(s.integrations.mdblist.apiKey, 'k1');
-  assert.equal(s.integrations.aiometadata.baseUrl, 'https://aiometadata.elfhosted.com');
+  assert.equal(s.integrations.aiometadata, undefined); // AIOMetadata removed (owner call)
   const legacy = normalizeStore({ library: [], mdblistApiKey: 'legacy-key' });
   assert.equal(legacy.integrations.mdblist.apiKey, 'legacy-key');
   const bare = normalizeStore({ library: [] });
   assert.equal(bare.integrations.mdblist.apiKey, '');
 });
 
-test('normalizeTmdb extracts external ids, trailer, cast, seasons, runtime', () => {
+test('normalizeTmdb extracts external ids, trailer, seasons, runtime', () => {
   const n = normalizeTmdb({
     id: 1396, name: 'Breaking Bad', first_air_date: '2008-01-20', status: 'Ended', vote_average: 8.9, vote_count: 100,
     episode_run_time: [49], genres: [{ name: 'Drama' }],
@@ -54,10 +55,23 @@ test('normalizeTmdb extracts external ids, trailer, cast, seasons, runtime', () 
   assert.equal(n.imdbId, 'tt0903747');
   assert.equal(n.tvdbId, 81189);
   assert.equal(n.trailerYoutube, 'trailer1');
-  assert.deepEqual(n.cast, ['Bryan Cranston', 'Aaron Paul']);
   assert.equal(n.runtimeMinutes, 49);
   assert.equal(n.seasons.length, 2);
   assert.equal(n.voteAverage, 8.9);
+});
+
+test('pickTmdbLogo prefers English by vote, then wider; normalizeTmdb carries it', () => {
+  const logos = [
+    { iso_639_1: 'ja', width: 4000, height: 900, vote_average: 9, vote_count: 9, file_path: '/ja.png' },
+    { iso_639_1: 'en', width: 800, height: 300, vote_average: 1, vote_count: 1, file_path: '/en-small.png' },
+    { iso_639_1: 'en', width: 1600, height: 400, vote_average: 5, vote_count: 2, file_path: '/en-best.png' },
+    { iso_639_1: null, width: 3000, height: 800, vote_average: 8, vote_count: 8, file_path: '/neutral.png' },
+  ];
+  assert.equal(pickTmdbLogo(logos), 'https://image.tmdb.org/t/p/w500/en-best.png');
+  assert.equal(pickTmdbLogo([]), '');
+  assert.equal(pickTmdbLogo(null), '');
+  const n = normalizeTmdb({ id: 1, name: 'X', images: { logos } }, 'tv');
+  assert.equal(n.logoUrl, 'https://image.tmdb.org/t/p/w500/en-best.png');
 });
 
 test('normalizeSeasonEpisodes maps TMDB season payload', () => {

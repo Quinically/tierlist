@@ -32,7 +32,7 @@ exit /b 1
 rem Already running? Just open the browser.
 powershell -NoProfile -Command "try { Invoke-RestMethod -TimeoutSec 2 http://localhost:%PORT%/api/health | Out-Null; exit 0 } catch { exit 1 }"
 if not errorlevel 1 (
-  start http://localhost:%PORT%/
+  call :open_app
   echo tierlist is already running - opened http://localhost:%PORT%/
   exit /b 0
 )
@@ -41,5 +41,25 @@ echo Starting tierlist on http://localhost:%PORT%/
 start "tierlist server (close this window to stop)" /min cmd /c "%PY% server.py %PORT% && pause"
 rem Give it a moment, then open the browser.
 powershell -NoProfile -Command "for ($i=0; $i -lt 30; $i++) { try { Invoke-RestMethod -TimeoutSec 1 http://localhost:%PORT%/api/health | Out-Null; break } catch { Start-Sleep -Milliseconds 200 } }"
-start http://localhost:%PORT%/
+call :open_app
 endlocal
+exit /b 0
+
+rem Open like a proper app: a dedicated Chrome/Edge app window (no tabs
+rem or address bar) when one is installed, else the default browser.
+rem TIERLIST_PLAIN_BROWSER=1 forces a normal tab.
+:open_app
+if defined TIERLIST_PLAIN_BROWSER goto :open_plain
+set "APP_EXE="
+if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set "APP_EXE=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
+if not defined APP_EXE if exist "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" set "APP_EXE=%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"
+if not defined APP_EXE if exist "%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe" set "APP_EXE=%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"
+if not defined APP_EXE if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" set "APP_EXE=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
+if not defined APP_EXE if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" set "APP_EXE=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
+if defined APP_EXE (
+  start "" "%APP_EXE%" --app=http://localhost:%PORT%/ --window-size=1400,900 --no-first-run
+  exit /b
+)
+:open_plain
+start http://localhost:%PORT%/
+exit /b

@@ -5,24 +5,15 @@ prove parsing/planning; this file records what the **live** endpoints answered
 when exercised from this machine with the app's own client code
 (`src/js/integrations.js`, default global `fetch`).
 
-## AIOMetadata — live, partially verified
+## AIOMetadata — REMOVED (owner call, 2026-12-13)
 
-- `GET https://aiometadata.elfhosted.com/manifest.json` → **HTTP 200**
-  (`id=com.aio.metadata`, version `4.2.3`, types `movie,series`).
-- `GET /meta/movie/tt0245429.json`, `/meta/movie/tmdb:129.json`,
-  `/meta/series/tt9813792.json` on that root → **HTTP 404** (“Cannot GET …”).
-  Root cause, verified across three public instances (ElfHosted, Omni
-  `aiometadata.12312023.xyz`, Midnight
-  `aiometadatafortheweebs.midnightignite.me`): public roots serve an
-  *unconfigured* manifest (`resources: []`, `catalogs: []`). Configured
-  instances answer only under their own `/stremio/<uuid>/…` path.
-- App behavior on that 404: `fetchAioMeta` returns `null` (no crash, no bogus
-  data); the detail button now explains that the base must be the configured
-  `/stremio/<uuid>` URL.
-- **Blocked on owner config:** live meta + apply can only be finally verified
-  with the owner's configured AIOMetadata base (Settings → Integrations →
-  AIOMetadata base URL — paste the manifest-link prefix, without
-  `/manifest.json`). The Stremio meta protocol shapes are covered by tests.
+The AIOMetadata enrich feature (detail ⋯ menu button, Settings base URL,
+`fetchAioMeta`/`applyAioMeta` in `integrations.js`) was fully removed at the
+owner's request. Earlier live probes found public roots serve an
+*unconfigured* manifest whose `/meta` answers 404, so enrich only ever
+worked with a configured `/stremio/<uuid>` instance — and the owner decided
+TMDB + MDBList + AniList cover the metadata needs. Do not re-add without
+being asked. (Historical probe details are in git history.)
 
 ## MDBList — live-verified 2026-12-13 with owner key
 
@@ -58,14 +49,12 @@ when exercised from this machine with the app's own client code
   grid. Keys now live in `integrations.tvdb` / `integrations.mdblist` /
   `apiKey` (TMDB) in the data file — the intake file
   `integration-keys.local.txt` remains git-ignored scratch.
-- AIOMetadata, per the owner (2026-12-13), was context about available
-  services — not a required integration; its enrich button remains dormant
-  without a configured base.
+- AIOMetadata was removed entirely later the same day (see above).
 
 ## Re-running these checks
 
 With a key/config saved in Settings, the same paths are exercised by the UI
-(Test connection / Sync / AIOMetadata enrich). From a terminal, replicate with
+(Test connection / Sync). From a terminal, replicate with
 the exported client functions in `src/js/integrations.js`
-(`fetchMDBListLastActivities`, `fetchAioMeta`) pointed at the saved config —
+(`fetchMDBListLastActivities`, `fetchMDBListRatings`) pointed at the saved config —
 results of the unauthenticated probes above are the baseline to compare against.

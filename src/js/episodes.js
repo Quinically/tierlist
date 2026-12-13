@@ -1,7 +1,7 @@
 // episodes.js — per-episode tracking: watched, ratings, notes, progress.
 // Pure math over item.episodes (keyed "season:number"), DOM-free like
 // scoring.js so tests import it directly. User data (watched/rating/note)
-// is never overwritten by metadata merges — TMDB/AIOMetadata only fill
+// is never overwritten by metadata merges — TMDB/MDBList only fill
 // title/overview/still/airDate around it. Blank rating = not attempted.
 import { parseScoreInput } from './scoring.js';
 
@@ -63,7 +63,7 @@ export function setEpisodeNote(item, season, number, note) {
   return ep;
 }
 
-// Metadata merge (TMDB season / AIOMetadata videos / MDBList plays):
+// Metadata merge (TMDB season / MDBList plays):
 // fills descriptive fields, preserves every user field untouched.
 export function mergeEpisodeMeta(item, list) {
   let merged = 0;
@@ -193,6 +193,37 @@ export function episodeProgress(item) {
     pct: known ? Math.round((watched / known) * 100) : null,
     lastWatched: last ? { season: last.season, number: last.number, at: last.watchedAt } : null,
   };
+}
+
+// Regular-season watch state behind the season picker's landing season.
+// Specials (display season 0) never count: a show is "fully watched" when
+// every known regular episode is watched, whatever the specials say, and
+// totals from season meta count as known even before episode entries load.
+function regularWatch(item) {
+  const regular = displaySorted(item).filter(ep => epDisplaySeason(ep) >= 1);
+  const watched = regular.filter(ep => ep.watched);
+  const known = Math.max(
+    displaySeasons(item).filter(s => s.number >= 1).reduce((a, s) => a + (+s.episodeCount || 0), 0),
+    regular.length,
+  );
+  return { watched, known, partial: watched.length > 0 && watched.length < known };
+}
+
+export function isPartiallyWatched(item) {
+  return regularWatch(item).partial;
+}
+
+// Where the season picker lands when the Episodes band opens: the first
+// regular season when nothing is watched or everything known is watched;
+// while a show is partially watched, the frontier season — the one holding
+// the last watched episode in display order (where watching left off).
+export function defaultSeason(item) {
+  const seasons = displaySeasons(item);
+  if (!seasons.length) return 1;
+  const first = seasons.find(s => s.number > 0)?.number ?? seasons[0].number;
+  const { watched, partial } = regularWatch(item);
+  if (!partial) return first;
+  return epDisplaySeason(watched[watched.length - 1]);
 }
 
 // First unwatched episode we actually know about, in display (TVDB-split

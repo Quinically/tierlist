@@ -4,7 +4,7 @@ import {
   epKey, parseEpKey, setEpisodeWatched, setEpisodeRating, setEpisodeNote,
   mergeEpisodeMeta, episodeList, episodeProgress, nextUnwatched,
   seasonSummaries, averageEpisodeRating, cleanEpisodes, cleanSeasons, episodeCode,
-  backfillCompletedWatched,
+  backfillCompletedWatched, defaultSeason, isPartiallyWatched,
 } from '../src/js/episodes.js';
 
 test('watched/rating/note round-trip, blank clears, c is conflicted', () => {
@@ -125,6 +125,76 @@ test('backfillCompletedWatched: completed+unticked only, specials excluded, part
   const foggy = { status: 'completed', foggy: true, episodes: {} };
   mergeEpisodeMeta(foggy, [{ season: 1, number: 1, title: 'A' }]);
   assert.equal(backfillCompletedWatched(foggy), 0); // memory lane untouched
+});
+
+test('defaultSeason: first season when unwatched or fully watched, frontier when partial', () => {
+  const mk = () => {
+    const item = {
+      seasons: [
+        { number: 0, episodeCount: 1 }, { number: 1, episodeCount: 2 },
+        { number: 2, episodeCount: 2 }, { number: 3, episodeCount: 2 },
+      ],
+      episodes: {},
+    };
+    mergeEpisodeMeta(item, [
+      { season: 0, number: 1 }, { season: 1, number: 1 }, { season: 1, number: 2 },
+      { season: 2, number: 1 }, { season: 2, number: 2 }, { season: 3, number: 1 }, { season: 3, number: 2 },
+    ]);
+    return item;
+  };
+
+  const unwatched = mk();
+  assert.equal(defaultSeason(unwatched), 1); // not Specials, not next-unwatched
+  assert.equal(isPartiallyWatched(unwatched), false);
+
+  const partialS1 = mk();
+  setEpisodeWatched(partialS1, 1, 1, true);
+  assert.equal(defaultSeason(partialS1), 1);
+  assert.equal(isPartiallyWatched(partialS1), true);
+
+  const partialS2 = mk(); // S1 done, into S2, specials untouched
+  setEpisodeWatched(partialS2, 1, 1, true); setEpisodeWatched(partialS2, 1, 2, true);
+  setEpisodeWatched(partialS2, 2, 1, true);
+  assert.equal(defaultSeason(partialS2), 2);
+  assert.equal(isPartiallyWatched(partialS2), true);
+
+  const full = mk(); // every regular episode watched, special unwatched
+  for (const [s, n] of [[1, 1], [1, 2], [2, 1], [2, 2], [3, 1], [3, 2]]) setEpisodeWatched(full, s, n, true);
+  assert.equal(defaultSeason(full), 1);
+  assert.equal(isPartiallyWatched(full), false);
+
+  const specialsOnly = mk();
+  setEpisodeWatched(specialsOnly, 0, 1, true);
+  assert.equal(defaultSeason(specialsOnly), 1);
+  assert.equal(isPartiallyWatched(specialsOnly), false);
+
+  const totalsAhead = { // entries for S1 watched, S2 known only as totals: not fully watched
+    seasons: [{ number: 1, episodeCount: 2 }, { number: 2, episodeCount: 2 }], episodes: {},
+  };
+  mergeEpisodeMeta(totalsAhead, [{ season: 1, number: 1 }, { season: 1, number: 2 }]);
+  setEpisodeWatched(totalsAhead, 1, 1, true); setEpisodeWatched(totalsAhead, 1, 2, true);
+  assert.equal(isPartiallyWatched(totalsAhead), true);
+  assert.equal(defaultSeason(totalsAhead), 1);
+
+  assert.equal(defaultSeason({ episodes: {} }), 1);
+});
+
+test('defaultSeason follows the TVDB display split frontier', () => {
+  const item = {
+    seasonSplit: 'tvdb',
+    tvdbSeasons: [{ number: 1, episodeCount: 2 }, { number: 2, episodeCount: 2 }],
+    seasons: [{ number: 1, episodeCount: 4 }],
+    episodes: {},
+  };
+  mergeEpisodeMeta(item, [{ season: 1, number: 1 }, { season: 1, number: 2 }, { season: 1, number: 3 }, { season: 1, number: 4 }]);
+  item.episodes['1:1'].tvdbSeason = 1; item.episodes['1:1'].tvdbNumber = 1;
+  item.episodes['1:2'].tvdbSeason = 1; item.episodes['1:2'].tvdbNumber = 2;
+  item.episodes['1:3'].tvdbSeason = 2; item.episodes['1:3'].tvdbNumber = 1;
+  item.episodes['1:4'].tvdbSeason = 2; item.episodes['1:4'].tvdbNumber = 2;
+  setEpisodeWatched(item, 1, 1, true); setEpisodeWatched(item, 1, 2, true); setEpisodeWatched(item, 1, 3, true);
+  assert.equal(defaultSeason(item), 2);
+  setEpisodeWatched(item, 1, 4, true);
+  assert.equal(defaultSeason(item), 1);
 });
 
 test('episodeList sorts and filters by season', () => {

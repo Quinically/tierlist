@@ -1,4 +1,4 @@
-// integrations.js — MDBList sync, AIOMetadata enrichment, AniList scores,
+// integrations.js — MDBList sync + ratings, AniList scores,
 // and outbound watch links. Everything here is opt-in: keys live in
 // store.integrations (this machine only), nothing imports or pushes
 // without an explicit click in Settings, and sync never overwrites your
@@ -9,7 +9,6 @@ import { uid, deriveHideInClean } from './migrate.js';
 import { setEpisodeWatched, setEpisodeRating, mergeEpisodeMeta } from './episodes.js';
 
 export const MDBLIST_API = 'https://api.mdblist.com';
-export const DEFAULT_AIO_BASE = 'https://aiometadata.elfhosted.com';
 export const ANILIST_API = 'https://graphql.anilist.co';
 
 const normKey = (s = '') => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -294,9 +293,9 @@ function newItemFromCandidate(cand, syncedAt) {
     priority: null, tmdbStatus_: '', nextEp: null,
     screenshots: [], frameMeta: {}, frameTags: {},
     seasons: [], episodes: {}, nextEpisode: null,
-    mdblistRating: cand.rating ?? null, mdblistState: watched ? 'watched' : 'watchlist', mdblistSyncedAt: syncedAt,
+    mdblistRating: cand.rating ?? null, mdblistState: watched ? 'watched' : 'watchlist', mdblistSyncedAt: syncedAt, mdblistRatingsAt: '',
     externalRatings: cand.rating !== null && cand.rating !== undefined ? { mdblist: cand.rating } : {},
-    trailerYoutube: '', runtimeMinutes: null, cast: [], logoUrl: '', anilist: null, tmdbVote: null,
+    trailerYoutube: '', runtimeMinutes: null, logoUrl: '', logoCheckedAt: '', anilist: null, tmdbVote: null,
   };
   delete item.tmdbStatus_;
   // MDBList's rating stays in mdblistRating/externalRatings only — the
@@ -365,91 +364,111 @@ export function applyMDBListPlan(state, plan, syncedAt = new Date().toISOString(
   return { added, updated, episodesApplied };
 }
 
-// Pull-only by design (owner preference, 2026-12-13): tierlist never
-// writes back to MDBList. There is deliberately no push path here.
-
-// ------------------------------------------------------------- AIOMetadata
-// Best use here (decided): richer artwork + IMDb rating + episode lists
-// from the same addon stack as the user's Nuvio setup — a fallback when
-// TMDB poster/backdrop/episode data is missing, never a second truth.
-
-export function normalizeAioBase(input = '') {
-  let s = String(input || '').trim().replace(/\/+$/, '');
-  s = s.replace(/\/manifest\.json$/i, '').replace(/\/+$/, '');
-  if (!s) return DEFAULT_AIO_BASE;
-  if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
-  return s;
+// MDBList ratings for a title — their aggregate score (0–10 blend of
+// IMDb / TMDB / Trakt / …) plus the per-source scores below — fetched
+// once per title from the media-info endpoint and cached as detached
+// display data in externalRatings — the platform chip prefers the MDBList
+// aggregate over the raw TMDB vote. The API still serves
+// `score` on a 0–100 scale (verified 2026-12-13: Gumball = 84) while its
+// docs describe 0–10, so normalise by magnitude. GOTCHA: a later Settings
+// sync writes the *personal* rating into the same externalRatings.mdblist
+// slot (applyMDBListPlan above); fetch/apply here never overwrite it.
+export function normalizeMDBListScore(json) {
+  const raw = numOrNull(json?.score ?? json?.score_average);
+  if (raw === null || raw <= 0) return null;
+  const ten = raw > 10 ? raw / 10 : raw;
+  return Math.round(Math.max(0, Math.min(10, ten)) * 10) / 10;
 }
 
-export function normalizeAioMeta(meta = {}) {
-  if (!meta || typeof meta !== 'object') return null;
-  const videos = (meta.videos || []).map(v => {
-    const parts = String(v.id || '').split(':').map(Number);
-    const season = Number.isFinite(parts[parts.length - 2]) ? parts[parts.length - 2] : numOrNull(v.season);
-    const number = Number.isFinite(parts[parts.length - 1]) ? parts[parts.length - 1] : numOrNull(v.episode);
-    if (season === null || number === null) return null;
-    return {
-      season: Math.trunc(season), number: Math.trunc(number),
-      title: String(v.title || v.name || ''), overview: String(v.overview || v.description || ''),
-      still: typeof v.thumbnail === 'string' ? v.thumbnail : '',
-      airDate: String(v.released || v.airDate || '').slice(0, 10),
-    };
-  }).filter(Boolean);
-  const trailer = (meta.trailers || []).find(t => t.source === 'youtube' || t.ytId) || (meta.trailer && typeof meta.trailer === 'string' ? { ytId: meta.trailer } : null);
-  const yt = trailer?.ytId || trailer?.source_id || '';
-  return {
-    poster: typeof meta.poster === 'string' ? meta.poster : '',
-    background: typeof meta.background === 'string' ? meta.background : '',
-    logo: typeof meta.logo === 'string' ? meta.logo : '',
-    overview: String(meta.description || meta.overview || ''),
-    year: String(meta.releaseInfo || meta.year || '').slice(0, 4),
-    imdbRating: rating10(meta.imdbRating),
-    imdbId: typeof meta.imdb_id === 'string' && /^tt\d+/i.test(meta.imdb_id) ? meta.imdb_id : (typeof meta.id === 'string' && /^tt\d+/i.test(meta.id) ? meta.id : ''),
-    genres: Array.isArray(meta.genres) ? meta.genres.map(String).slice(0, 12) : [],
-    cast: Array.isArray(meta.cast) ? meta.cast.map(String).slice(0, 12) : [],
-    trailerYoutube: typeof yt === 'string' ? yt.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24) : '',
-    runtimeMinutes: numOrNull(meta.runtime) ? Math.trunc(numOrNull(meta.runtime)) : null,
-    episodes: videos,
-  };
-}
-
-export async function fetchAioMeta(baseUrl, item, fetchImpl = fetch) {
-  const base = normalizeAioBase(baseUrl);
-  const stremioType = item.type === 'movie' ? 'movie' : 'series';
-  const ids = [item.imdbId, item.tmdbId ? `tmdb:${item.tmdbId}` : ''].filter(Boolean);
-  for (const id of ids) {
-    try {
-      const res = await fetchImpl(`${base}/meta/${stremioType}/${encodeURIComponent(id)}.json`);
-      if (!res.ok) continue;
-      const data = await res.json();
-      const meta = normalizeAioMeta(data?.meta || data);
-      if (meta) return meta;
-    } catch { /* try next id */ }
+// The same payload's per-source ratings (IMDb, MyAnimeList, Rotten
+// Tomatoes critics + Popcornmeter audience, Letterboxd, Metacritic), all
+// normalised to the app's 0–10 store via each source's uniform 0–100
+// `score` field (verified live 2026-12-13 — `value` scales differ per
+// source: IMDb 8.4, RT 96, Letterboxd 2.9/5). Chips format back out
+// (%, /100, /5) at render time. Trakt/TMDB/RogerEbert sources are ignored:
+// TMDB has its own chip path, the rest weren't asked for.
+const MDBLIST_SOURCE_KEYS = {
+  imdb: 'imdb', myanimelist: 'myanimelist', tomatoes: 'tomatoes',
+  popcorn: 'popcorn', letterboxd: 'letterboxd', metacritic: 'metacritic',
+};
+export function normalizeMDBListTitleRatings(json) {
+  const out = {};
+  const agg = normalizeMDBListScore(json);
+  if (agg !== null) out.mdblist = agg;
+  for (const r of json?.ratings || []) {
+    const key = MDBLIST_SOURCE_KEYS[r?.source];
+    if (!key || r.score === null || r.score === undefined || !Number.isFinite(+r.score) || +r.score <= 0) continue;
+    out[key] = Math.round(Math.max(0, Math.min(10, +r.score / 10)) * 10) / 10;
   }
-  return null;
+  return out;
 }
 
-export function applyAioMeta(item, meta) {
-  if (!meta) return false;
+export async function fetchMDBListRatings(item, apiKey, fetchImpl = fetch) {
+  const key = String(apiKey || '').trim();
+  if (!key || !item) return null;
+  const kind = item.type === 'movie' ? 'movie' : 'show';
+  const path = item.tmdbId ? `/tmdb/${kind}/${item.tmdbId}`
+    : item.imdbId ? `/imdb/${kind}/${item.imdbId}` : null;
+  if (!path) return null;
+  const res = await mdblistRequest(key, path, { fetchImpl });
+  return normalizeMDBListTitleRatings(await res.json().catch(() => null));
+}
+
+// In-flight dedupe: the launch warmer and a detail opened mid-warm share
+// one request per title instead of racing two.
+const mdblistInflight = new Map();
+export function ensureMDBListRatings(item, apiKey, fetchImpl = fetch) {
+  const k = item?.id || (item?.tmdbId ? `tmdb:${item.type}:${item.tmdbId}` : '');
+  if (!k) return fetchMDBListRatings(item, apiKey, fetchImpl);
+  if (!mdblistInflight.has(k)) {
+    mdblistInflight.set(k, fetchMDBListRatings(item, apiKey, fetchImpl)
+      .finally(() => mdblistInflight.delete(k)));
+  }
+  return mdblistInflight.get(k);
+}
+
+// Warm the ratings cache for the whole library, once per title: titles
+// whose mdblistRatingsAt is stamped (by a successful pull, even an empty
+// one) are skipped, so repeat launches cost zero requests. Sequential on
+// purpose — polite to the shared daily quota. Failures stay unstamped
+// and retry next launch/open. Detached display data only, like the rest.
+export async function cacheAllMDBListRatings(store, { limit = 500, onItem, onDone, fetchImpl = fetch } = {}) {
+  const apiKey = store?.integrations?.mdblist?.apiKey;
+  if (!String(apiKey || '').trim()) { onDone?.(0, 0); return 0; }
+  const queue = (store.library || [])
+    .filter(x => (x.tmdbId || x.imdbId) && !x.mdblistRatingsAt).slice(0, limit);
+  let done = 0, updated = 0;
+  for (const item of queue) {
+    try {
+      const ratings = await ensureMDBListRatings(item, apiKey, fetchImpl);
+      if (ratings !== null) {
+        item.mdblistRatingsAt = new Date().toISOString();
+        if (applyMDBListRatings(item, ratings)) updated++;
+      }
+    } catch { /* unstamped — retried next launch */ }
+    done++;
+    onItem?.(item, done, queue.length);
+  }
+  onDone?.(updated, done);
+  return updated;
+}
+
+// Fill-missing only, per key: a synced personal MDBList rating already
+// in the slot always wins over the community score fetched here.
+export function applyMDBListRatings(item, ratings) {
+  if (!item || !ratings) return false;
   let changed = false;
-  const fill = (field, value) => { if (value && !item[field]) { item[field] = value; changed = true; } };
-  fill('image', meta.poster);
-  fill('backdrop', meta.background);
-  fill('logoUrl', meta.logo);
-  fill('overview', meta.overview);
-  fill('year', meta.year);
-  fill('trailerYoutube', meta.trailerYoutube);
-  if (!item.runtimeMinutes && meta.runtimeMinutes) { item.runtimeMinutes = meta.runtimeMinutes; changed = true; }
-  if (!item.imdbId && meta.imdbId) { item.imdbId = meta.imdbId; changed = true; }
-  if ((!item.genres || !item.genres.length) && meta.genres.length) { item.genres = meta.genres; changed = true; }
-  if ((!item.cast || !item.cast.length) && meta.cast.length) { item.cast = meta.cast; changed = true; }
-  if (meta.imdbRating !== null && meta.imdbRating !== undefined) {
-    item.externalRatings = { ...(item.externalRatings || {}), imdb: meta.imdbRating };
+  for (const [k, v] of Object.entries(ratings)) {
+    if (!Number.isFinite(+v)) continue;
+    if (item.externalRatings?.[k] !== null && item.externalRatings?.[k] !== undefined) continue;
+    item.externalRatings = { ...(item.externalRatings || {}), [k]: +v };
     changed = true;
   }
-  if (meta.episodes.length) { mergeEpisodeMeta(item, meta.episodes); changed = true; }
   return changed;
 }
+
+// Pull-only by design (owner preference, 2026-12-13): tierlist never
+// writes back to MDBList. There is deliberately no push path here.
 
 // ----------------------------------------------------------------- AniList
 // Best use (decided): anime scores/episode counts in the same spirit as
@@ -496,14 +515,12 @@ export function applyAniList(item, a) {
 // External reference links only. Playback stays in the user's own player
 // (owner call 2026-12-13: play/deep links in a tracker are redundant).
 
+// Owner call 2026-12-13: IMDb / TVDB / MDBList reference links removed —
+// TMDB, Trailer and AniList remain. (MDBList scores still show as a chip.)
 export function externalLinks(item) {
   const links = [];
   if (item.tmdbId) links.push({ label: 'TMDB', href: `https://www.themoviedb.org/${item.type === 'movie' ? 'movie' : 'tv'}/${item.tmdbId}` });
-  if (item.imdbId) links.push({ label: 'IMDb', href: `https://www.imdb.com/title/${item.imdbId}` });
-  if (item.tvdbId) links.push({ label: 'TVDB', href: `https://thetvdb.com/series/${item.tvdbId}` });
   if (item.trailerYoutube) links.push({ label: 'Trailer', href: `https://www.youtube.com/watch?v=${item.trailerYoutube}` });
   if (item.anilist?.siteUrl) links.push({ label: 'AniList', href: item.anilist.siteUrl });
-  const q = encodeURIComponent(item.title || '');
-  links.push({ label: 'MDBList', href: `https://mdblist.com/search?q=${q}` });
   return links;
 }

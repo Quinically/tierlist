@@ -111,11 +111,11 @@ async function addOne(kind, tmdbId, toast, onAdded) {
       // Rich metadata lands with the add (cached from the first second):
       imdbId: full.imdbId || '', tvdbId: full.tvdbId || null,
       seasons: full.seasons || [], episodes: {},
-      trailerYoutube: full.trailerYoutube || '', cast: full.cast || [],
+      trailerYoutube: full.trailerYoutube || '',
       runtimeMinutes: full.runtimeMinutes || null, tmdbVote: full.voteAverage ?? null,
       externalRatings: full.voteAverage !== null && full.voteAverage !== undefined ? { tmdb: Math.round(+full.voteAverage * 10) / 10 } : {},
-      nextEpisode: null, mdblistRating: null, mdblistState: '', mdblistSyncedAt: '',
-      logoUrl: '', anilist: null, screenshots: [], frameMeta: {}, frameTags: {},
+      nextEpisode: null, mdblistRating: null, mdblistState: '', mdblistSyncedAt: '', mdblistRatingsAt: '',
+      logoUrl: '', logoCheckedAt: '', anilist: null, screenshots: [], frameMeta: {}, frameTags: {},
     };
     if (kind === 'tv') {
       try { await fetchAllSeasonEpisodes(item, s); } catch { /* episode guide fills on next open */ }

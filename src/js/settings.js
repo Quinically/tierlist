@@ -6,7 +6,7 @@ import { PILLAR_PRESETS, pillarShares, itemOverall } from './scoring.js';
 import {
   fetchMDBListAll, fetchMDBListLastActivities, normalizeMDBListWatchlist,
   normalizeMDBListWatched, normalizeMDBListRatings, normalizeMDBListUpNext,
-  planMDBListSync, applyMDBListPlan, normalizeAioBase,
+  planMDBListSync, applyMDBListPlan,
 } from './integrations.js';
 import { episodeProgress, nextUnwatched, episodeCode } from './episodes.js';
 
@@ -138,7 +138,7 @@ export function renderSettings() {
       </section>
 
       <section class="panel">
-        <h2>Integrations — MDBList, AIOMetadata, your setup</h2>
+        <h2>Integrations — MDBList, your setup</h2>
         <p><strong>MDBList</strong> is the sync bridge: tick titles there (or let your Trakt/Simkl sync feed it) and tierlist pulls your watchlist, watched history, ratings and next episodes in. Pull-only — tierlist never writes back, and MDBList’s simple 1–10 is stored separately (its own chip in details), never touching your scores. Your detailed scores always win and are never sent anywhere.</p>
         <div class="field" style="margin-bottom:8px">
           <label for="mdblistKeyInput">MDBList API key <span class="you-meta">(mdblist.com → Preferences → API — stays on this machine, in your data file)</span></label>
@@ -151,14 +151,6 @@ export function renderSettings() {
         </div>
         <p class="you-meta" style="margin-top:8px" id="mdbMeta">${s.integrations?.mdblist?.lastSyncAt ? `Last sync ${escapeHTML(s.integrations.mdblist.lastSyncAt)}` : 'Never synced yet.'} Sync asks per title — you tick exactly what comes in.</p>
         <div id="mdbSyncBox" hidden></div>
-
-        <h3 style="margin-top:22px">AIOMetadata</h3>
-        <p>Fallback artwork, episode lists and IMDb ratings from your metadata addon (the same stack Nuvio uses) — used by the “AIOMetadata enrich” button in a title’s details, fill-only. Paste your <strong>configured</strong> instance base — the part of your manifest link before <code class="mono" style="display:inline">/manifest.json</code>, e.g. <code class="mono" style="display:inline">https://your-instance/stremio/&lt;uuid&gt;</code>. Verified live 2026-12-13: public roots (ElfHosted included) are unconfigured shells whose <code class="mono" style="display:inline">/meta</code> answers 404, so the bare public address alone returns nothing — your configured base is what makes enrich work.</p>
-        <div class="field" style="margin-bottom:8px">
-          <label for="aioBaseInput">AIOMetadata base URL</label>
-          <input id="aioBaseInput" type="text" autocomplete="off" spellcheck="false" placeholder="https://aiometadata.elfhosted.com" value="${escapeHTML(s.integrations?.aiometadata?.baseUrl || '')}" />
-        </div>
-        <div class="panel-actions"><button class="btn btn-soft" id="saveAioBase">Save AIOMetadata base</button></div>
 
         <h3 style="margin-top:22px">Your setup (AIOStreams)</h3>
         <p>Playback stays in your player — tierlist is tracking, not streaming, so there are deliberately no play links in details (owner call: redundant). AniList scores for anime need no key and load automatically in details — always shown detached from your own ratings.</p>
@@ -440,7 +432,7 @@ export function bindSettings(root, { toast, rerender }) {
   });
 
   // ---- integrations -------------------------------------------------------
-  if (!s.integrations) s.integrations = { mdblist: { apiKey: '', lastSyncAt: '', lastActivities: null }, aiometadata: { baseUrl: '' }, aiostreams: { baseUrl: '' } };
+  if (!s.integrations) s.integrations = { mdblist: { apiKey: '', lastSyncAt: '', lastActivities: null }, aiostreams: { baseUrl: '' } };
   root.querySelector('#saveMdbKey')?.addEventListener('click', () => {
     s.integrations.mdblist.apiKey = root.querySelector('#mdblistKeyInput').value.trim();
     saveSoon();
@@ -496,11 +488,6 @@ export function bindSettings(root, { toast, rerender }) {
     }
   });
 
-  root.querySelector('#saveAioBase')?.addEventListener('click', () => {
-    s.integrations.aiometadata.baseUrl = normalizeAioBase(root.querySelector('#aioBaseInput').value);
-    saveSoon();
-    toast(`AIOMetadata base saved: ${s.integrations.aiometadata.baseUrl}`);
-  });
   // Episode grid bands (SeriesGraph-style keys) — live on change.
   const applyBands = (next) => {
     s.episodeBands = cleanEpisodeBands(next);

@@ -25,11 +25,11 @@ Solo use at a personal machine, in short sessions: browse the wall, open a title
 ## Capabilities and Constraints
 
 - Poster wall first; artwork is the primary content. Views: Wall, Rate, You (insights), Settings.
-- Per-episode tracking inside series (watched, own scores, notes) — separate from the show's Overall; eager cached enrichment (episode guides, ids, cast) on launch/add.
-- Opt-in integrations, pull-only: MDBList sync behind a per-title checklist, AIOMetadata fill-only enrichment, AniList anime scores, Stremio watch links. Platform scores are detached reference data, contrasted in You ("soft spots"), never mixed into Overall.
+- Per-episode tracking inside series (watched, own scores, notes) — separate from the show's Overall; eager cached enrichment (episode guides, ids) on launch/add.
+- Opt-in integrations, pull-only: MDBList sync behind a per-title checklist, AniList anime scores, Stremio watch links. Platform scores are detached reference data, contrasted in You ("soft spots"), never mixed into Overall.
 - Scoring pillars and foggy/forgot firewall are invariants: memory-lane titles never get an Overall, tier, or average.
 - File is the truth: server writes atomically (tmp + rename + `.bak`); erasure renames, never unlinks; nothing imports/wipes without explicit consent.
-- Local-first, no analytics. Network only to configured metadata services: TMDB by default; MDBList (pull-only, owner-supplied key), AIOMetadata, and AniList (anime scores) as opt-in integrations. GitHub publication is the intended end state, not a current one (see Operating Context).
+- Local-first, no analytics. Network only to configured metadata services: TMDB by default; MDBList (pull-only, owner-supplied key) and AniList (anime scores) as opt-in integrations. GitHub publication is the intended end state, not a current one (see Operating Context).
 - Vanilla JS/CSS, no build step, no framework. Python 3 stdlib server only.
 - Keyboard flows and autosave-on-edit are product behavior, not decoration.
 - Magical-gimmick features are out of scope; enrichment is functional (tags, alternative titles, stats).

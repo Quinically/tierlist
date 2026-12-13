@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blankStore, normalizeStore } from '../src/js/migrate.js';
+import { blankStore, normalizeStore, cleanExternalRatings } from '../src/js/migrate.js';
 import {
   normalizeMDBListWatchlist, normalizeMDBListWatched, normalizeMDBListRatings,
   normalizeMDBListUpNext, planMDBListSync, applyMDBListPlan, matchExistingTitle,
-  normalizeAioBase, normalizeAioMeta, applyAioMeta, normalizeAniList, applyAniList,
+  normalizeAniList, applyAniList,
   externalLinks, mdblistRequest,
+  normalizeMDBListScore, normalizeMDBListTitleRatings, fetchMDBListRatings, applyMDBListRatings,
+  ensureMDBListRatings, cacheAllMDBListRatings,
 } from '../src/js/integrations.js';
 
 const baseState = () => normalizeStore({ ...blankStore(), library: [
@@ -122,30 +124,6 @@ test('mdblistRequest sends apikey as query param (schema security scheme)', asyn
   assert.match(seenUrl, /api\.mdblist\.com\/sync\/last_activities/);
 });
 
-test('AIOMetadata base normalization strips manifest tails', () => {
-  assert.equal(normalizeAioBase('https://aiometadata.elfhosted.com/stremio/uuid-1/manifest.json'), 'https://aiometadata.elfhosted.com/stremio/uuid-1');
-  assert.equal(normalizeAioBase(''), 'https://aiometadata.elfhosted.com');
-  assert.equal(normalizeAioBase('my.instance/stremio/abc/'), 'https://my.instance/stremio/abc');
-});
-
-test('AIOMetadata meta normalization + fill-only apply', () => {
-  const meta = normalizeAioMeta({
-    id: 'tt0903747', type: 'series', name: 'Breaking Bad', poster: 'https://x/p.jpg', background: 'https://x/b.jpg',
-    description: 'A chemistry teacher cooks.', releaseInfo: '2008', imdbRating: '9.5', genres: ['Drama'], cast: ['Bryan Cranston'],
-    trailers: [{ source: 'youtube', ytId: 'abc123' }],
-    videos: [{ id: 'tt0903747:1:1', title: 'Pilot', overview: 'Walt breaks bad.', thumbnail: 'https://x/s.jpg', released: '2008-01-20T00:00:00.000Z' }],
-  });
-  assert.equal(meta.imdbRating, 9.5);
-  assert.equal(meta.trailerYoutube, 'abc123');
-  assert.deepEqual(meta.episodes[0], { season: 1, number: 1, title: 'Pilot', overview: 'Walt breaks bad.', still: 'https://x/s.jpg', airDate: '2008-01-20' });
-  const item = { title: 'Breaking Bad', type: 'tv', image: 'https://mine/p.jpg', overview: '', episodes: {}, externalRatings: {} };
-  applyAioMeta(item, meta);
-  assert.equal(item.image, 'https://mine/p.jpg'); // mine wins
-  assert.equal(item.overview, 'A chemistry teacher cooks.');
-  assert.equal(item.externalRatings.imdb, 9.5);
-  assert.equal(item.episodes['1:1'].title, 'Pilot');
-});
-
 test('AniList normalization converts 0–100 to 0–10 and stays detached', () => {
   const a = normalizeAniList({ data: { Page: { media: [{ averageScore: 86, episodes: 64, status: 'FINISHED', siteUrl: 'https://anilist.co/anime/1', title: { english: 'Cowboy Bebop', romaji: 'Kauboi Bibappu' } }] } } });
   assert.equal(a.score, 8.6);
@@ -156,8 +134,105 @@ test('AniList normalization converts 0–100 to 0–10 and stays detached', () =
 });
 
 test('external links are reference-only (no play links — owner call)', () => {
-  const links = externalLinks({ type: 'tv', title: 'Breaking Bad', tmdbId: 1396, imdbId: 'tt0903747', trailerYoutube: 'abc' });
+  const links = externalLinks({ type: 'tv', title: 'Breaking Bad', tmdbId: 1396, imdbId: 'tt0903747', tvdbId: 81189, trailerYoutube: 'abc' });
   assert.equal(links[0].label, 'TMDB');
   assert.ok(!links.some(l => l.label === 'Watch in your setup'));
   assert.ok(links.some(l => l.label === 'Trailer'));
+  // Owner call 2026-12-13: IMDb / TVDB / MDBList links gone.
+  for (const gone of ['IMDb', 'TVDB', 'MDBList']) assert.ok(!links.some(l => l.label === gone), gone);
+});
+
+test('MDBList score: 0-100 scale normalised, fetched by tmdb id, cached detached', async () => {
+  assert.equal(normalizeMDBListScore({ score: 84 }), 8.4);
+  assert.equal(normalizeMDBListScore({ score: 8.4 }), 8.4);
+  assert.equal(normalizeMDBListScore({ score: null, score_average: 73 }), 7.3);
+  assert.equal(normalizeMDBListScore({}), null);
+  assert.equal(normalizeMDBListScore(null), null);
+  assert.equal(normalizeMDBListScore({ score: 0 }), null); // 0 = unrated, never a chip
+
+  // Per-source payload (shape/scales verified live 2026-12-13): every
+  // source's `score` is 0–100; stored normalised to 0–10.
+  const payload = {
+    score: 92,
+    ratings: [
+      { source: 'imdb', value: 9.5, score: 95 }, { source: 'metacritic', value: 87, score: 87 },
+      { source: 'trakt', value: 93, score: 93 }, { source: 'tomatoes', value: 96, score: 96 },
+      { source: 'popcorn', value: 97, score: 97 }, { source: 'letterboxd', value: 4.4, score: 88 },
+      { source: 'myanimelist', value: null, score: null }, { source: 'tmdb', value: 89, score: 89 },
+    ],
+  };
+  assert.deepEqual(normalizeMDBListTitleRatings(payload), {
+    mdblist: 9.2, imdb: 9.5, metacritic: 8.7, tomatoes: 9.6, popcorn: 9.7, letterboxd: 8.8,
+  });
+
+  const seen = [];
+  const fakeFetch = async (url) => {
+    seen.push(url);
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const fetched = await fetchMDBListRatings({ type: 'tv', tmdbId: 1396 }, 'KEY', fakeFetch);
+  assert.equal(fetched.mdblist, 9.2);
+  assert.ok(seen[0].includes('/tmdb/show/1396'));
+  assert.ok(seen[0].includes('apikey=KEY'));
+  assert.equal((await fetchMDBListRatings({ type: 'movie', imdbId: 'tt0111161' }, 'KEY', fakeFetch)).imdb, 9.5);
+  assert.ok(seen[1].includes('/imdb/movie/tt0111161'));
+  assert.equal(await fetchMDBListRatings({ type: 'tv', tmdbId: 1 }, '', fakeFetch), null);
+  assert.equal(seen.length, 2); // no key → no request
+
+  const item = { externalRatings: { tmdb: 8.5 } };
+  assert.equal(applyMDBListRatings(item, fetched), true);
+  assert.equal(item.externalRatings.mdblist, 9.2);
+  assert.equal(item.externalRatings.tomatoes, 9.6);
+  const synced = { externalRatings: { mdblist: 9.1, imdb: 9.0 } }; // synced/AIO values already there win
+  assert.equal(applyMDBListRatings(synced, fetched), true);
+  assert.equal(synced.externalRatings.mdblist, 9.1);
+  assert.equal(synced.externalRatings.imdb, 9.0);
+  assert.equal(synced.externalRatings.popcorn, 9.7);
+
+  // migrate keeps the new keys (0–10 store) and drops unknown ones.
+  assert.deepEqual(cleanExternalRatings({ tomatoes: 9.6, letterboxd: 5.8, bogus: 5 }), { tomatoes: 9.6, letterboxd: 5.8 });
+  assert.deepEqual(cleanExternalRatings({ anilist: 0, imdb: 8 }), { imdb: 8 }); // +null-era 0s dropped
+});
+
+test('cacheAllMDBListRatings warms unstamped titles once, dedupes in-flight', async () => {
+  const seen = [];
+  const payload = { score: 80, ratings: [{ source: 'imdb', value: 8.1, score: 81 }] };
+  const fakeFetch = async (url) => {
+    seen.push(url);
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const store = {
+    integrations: { mdblist: { apiKey: 'KEY' } },
+    library: [
+      { id: 'a', title: 'A', type: 'tv', tmdbId: 1, episodes: {}, seasons: [], externalRatings: {} },
+      { id: 'b', title: 'B', type: 'tv', tmdbId: 2, episodes: {}, seasons: [], externalRatings: {}, mdblistRatingsAt: '2026-01-01T00:00:00.000Z' },
+      { id: 'c', title: 'C', type: 'tv', episodes: {}, seasons: [], externalRatings: {} },
+    ],
+  };
+  assert.equal(await cacheAllMDBListRatings(store, { fetchImpl: fakeFetch }), 1);
+  assert.equal(seen.length, 1); // only the unstamped, id-carrying title was fetched
+  assert.ok(store.library[0].mdblistRatingsAt);
+  assert.equal(store.library[0].externalRatings.mdblist, 8);
+  assert.equal(store.library[0].externalRatings.imdb, 8.1);
+  assert.equal(await cacheAllMDBListRatings(store, { fetchImpl: fakeFetch }), 0);
+  assert.equal(seen.length, 1); // second sweep: everything stamped, zero requests
+
+  // no key → no-op
+  assert.equal(await cacheAllMDBListRatings({ integrations: {}, library: store.library }, { fetchImpl: fakeFetch }), 0);
+  assert.equal(seen.length, 1);
+
+  // concurrent ensure() calls for one title share a single request
+  let calls = 0;
+  const slowFetch = async () => {
+    calls++;
+    await new Promise(r => setTimeout(r, 20));
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const item = { id: 'x', type: 'tv', tmdbId: 9 };
+  const [r1, r2] = await Promise.all([
+    ensureMDBListRatings(item, 'KEY', slowFetch),
+    ensureMDBListRatings(item, 'KEY', slowFetch),
+  ]);
+  assert.equal(calls, 1);
+  assert.deepEqual(r1, r2);
 });

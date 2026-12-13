@@ -27,8 +27,22 @@ export async function tmdbGet(path, params, store) {
 }
 
 export async function fetchTmdbById(id, kind, store) {
-  const d = await tmdbGet(`/${kind}/${id}`, { append_to_response: 'alternative_titles,external_ids,videos,credits' }, store);
+  const d = await tmdbGet(`/${kind}/${id}`, { append_to_response: 'alternative_titles,external_ids,videos,images', include_image_language: 'en,null' }, store);
   return normalizeTmdb(d, kind);
+}
+
+// Best title logo (transparent PNG artwork) from a TMDB images payload:
+// English first, then language-neutral logos, then anything; by community
+// vote, then pixel width. Served at w500 — plenty for the hero (~440px).
+export function pickTmdbLogo(logos) {
+  if (!Array.isArray(logos) || !logos.length) return '';
+  const rank = (l) => (l.iso_639_1 === 'en' ? 0 : (l.iso_639_1 === null || l.iso_639_1 === undefined) ? 1 : 2);
+  const best = [...logos].sort((a, b) =>
+    (rank(a) - rank(b))
+    || ((+b.vote_average || 0) - (+a.vote_average || 0))
+    || ((+b.vote_count || 0) - (+a.vote_count || 0))
+    || ((+b.width || 0) - (+a.width || 0)))[0];
+  return best?.file_path ? `https://image.tmdb.org/t/p/w500${best.file_path}` : '';
 }
 
 export async function searchTmdb(query, kind, store) {
@@ -66,6 +80,7 @@ export function normalizeTmdb(d, kind) {
     overview: d.overview || '',
     image: d.poster_path ? IMG + d.poster_path : '',
     backdrop: d.backdrop_path ? 'https://image.tmdb.org/t/p/w780' + d.backdrop_path : '',
+    logoUrl: pickTmdbLogo(d.images?.logos),
     genres: (d.genres || []).map(g => g.name),
     tmdbStatus: d.status || '',
     voteAverage: d.vote_average ?? null,
@@ -74,7 +89,6 @@ export function normalizeTmdb(d, kind) {
     imdbId: typeof ext.imdb_id === 'string' ? ext.imdb_id : '',
     tvdbId: Number.isFinite(+ext.tvdb_id) && +ext.tvdb_id > 0 ? Math.trunc(+ext.tvdb_id) : null,
     trailerYoutube: trailer?.key ? String(trailer.key).replace(/[^A-Za-z0-9_-]/g, '') : '',
-    cast: ((d.credits || {}).cast || []).slice(0, 12).map(c => c.name).filter(Boolean),
     runtimeMinutes: runtime,
     seasons: cleanSeasons((d.seasons || []).map(s => ({
       number: s.season_number, name: s.name, episodeCount: s.episode_count, airDate: s.air_date,
@@ -122,7 +136,6 @@ export async function fetchAllSeasonEpisodes(item, store, { maxSeasons = 12 } = 
 function needsRich(item) {
   if (item.type === 'tv' && !(item.seasons || []).length) return true;
   if (!item.imdbId && item.tmdbId) return true;
-  if (!(item.cast || []).length) return true;
   if (!item.trailerYoutube) return true;
   if (!item.runtimeMinutes) return true;
   if (!item.externalRatings?.tmdb && item.tmdbVote === null || item.tmdbVote === undefined) return true;
@@ -138,6 +151,7 @@ export function applyTmdbRecord(item, r) {
   fill('image', r.image);
   fill('overview', r.overview);
   fill('backdrop', r.backdrop);
+  fill('logoUrl', r.logoUrl);
   fill('tmdbStatus', r.tmdbStatus);
   fill('year', r.year);
   fill('imdbId', r.imdbId);
@@ -146,7 +160,6 @@ export function applyTmdbRecord(item, r) {
   if (!item.runtimeMinutes && r.runtimeMinutes) { item.runtimeMinutes = r.runtimeMinutes; changed = true; }
   if (!item.genres?.length && r.genres?.length) { item.genres = r.genres; changed = true; }
   if (!(item.altTitles || []).length && r.altTitles?.length) { item.altTitles = r.altTitles; changed = true; }
-  if (!(item.cast || []).length && r.cast?.length) { item.cast = r.cast; changed = true; }
   if (r.seasons?.length) {
     const sig = (list) => (list || []).map(s => `${s.number}:${s.episodeCount}`).join(',');
     if (sig(item.seasons) !== sig(r.seasons)) { item.seasons = r.seasons; changed = true; }
@@ -161,18 +174,21 @@ export function applyTmdbRecord(item, r) {
 
 // Backfill posters/meta for anything missing. Small, quiet, cancellable.
 // `withEpisodes` also pulls every season's episode list for series;
-// `withAniList` fetches a detached AniList score for anime titles.
-export async function enrichMissing(store, { limit = 40, onItem, onDone, withEpisodes = false, withAniList = false, withTvdb = true } = {}) {
+// `withAniList` fetches a detached AniList score for anime titles;
+// `withLogos` pulls title logo artwork (stamped once via logoCheckedAt,
+// so logo-less titles don't re-fetch on every launch).
+export async function enrichMissing(store, { limit = 40, onItem, onDone, withEpisodes = false, withAniList = false, withTvdb = true, withLogos = false } = {}) {
   if (!tmdbKey(store)) { onDone?.(0, 0); return 0; }
   const missingRich = (x) => !x.image || !x.tmdbStatus || !(x.altTitles || []).length || !x.backdrop || !x.overview || needsRich(x);
   const wantsSplit = (x) => withTvdb && x.type === 'tv' && x.tvdbId && x.seasonSplit !== 'tvdb' && store.integrations?.tvdb?.apiKey;
-  const queue = store.library.filter(x => x.tmdbId && (missingRich(x) || wantsSplit(x) || (withEpisodes && x.type === 'tv' && !episodeList(x).some(e => e.title)) || (withAniList && isAnimeLike(x) && !x.anilist))).slice(0, limit);
+  const queue = store.library.filter(x => x.tmdbId && (missingRich(x) || wantsSplit(x) || (withEpisodes && x.type === 'tv' && !episodeList(x).some(e => e.title)) || (withAniList && isAnimeLike(x) && !x.anilist) || (withLogos && !x.logoUrl && !x.logoCheckedAt))).slice(0, limit);
   let done = 0, updated = 0;
   for (const item of queue) {
     try {
       const kind = item.type === 'movie' ? 'movie' : 'tv';
       const r = await fetchTmdbById(item.tmdbId, kind, store);
       let changed = applyTmdbRecord(item, r);
+      if (withLogos && item.tmdbId && !item.logoCheckedAt) { item.logoCheckedAt = new Date().toISOString(); changed = true; }
       if (withEpisodes && item.type === 'tv') {
         const merged = await fetchAllSeasonEpisodes(item, store);
         if (merged) changed = true;

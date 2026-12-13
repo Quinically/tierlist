@@ -7,6 +7,7 @@ import { renderYou, bindYou } from './you.js';
 import { renderSettings, bindSettings } from './settings.js';
 import { openDetail, closeDetail } from './detail.js';
 import { enrichMissing } from './tmdb.js';
+import { cacheAllMDBListRatings } from './integrations.js';
 import { openAddTitle, closeAddTitle, bindAddTitle } from './addTitle.js';
 
 const main = document.getElementById('main');
@@ -153,11 +154,20 @@ async function enterApp() {
       limit: 500,
       withEpisodes: true,
       withAniList: true,
+      withLogos: true,
       onDone: (updated) => {
         if (updated) { store.saveSoon(); renderMain(); }
       },
     });
   } catch { /* metadata is a bonus, never a blocker */ }
+  // Warm every title's MDBList ratings cache in the background too (same
+  // fill-missing, once-per-title rules — stamped titles cost nothing on
+  // later launches), so detail opens never wait on the ratings pull.
+  try {
+    cacheAllMDBListRatings(s, {
+      onDone: (updated) => { if (updated) store.saveSoon(); },
+    }).catch(() => { /* bonus only */ });
+  } catch { /* bonus only */ }
 }
 
 async function boot() {

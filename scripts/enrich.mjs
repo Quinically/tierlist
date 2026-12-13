@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeStore } from '../src/js/migrate.js';
 import { enrichMissing } from '../src/js/tmdb.js';
+import { cacheAllMDBListRatings } from '../src/js/integrations.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = process.env.TIERLIST_DATA_DIR || join(ROOT, 'data');
@@ -33,6 +34,7 @@ const updated = await enrichMissing(store, {
   limit: 100000,
   withEpisodes: true,
   withAniList: true,
+  withLogos: true,
   onItem: (item, done, total) => {
     if (done - lastPrint >= 10 || done === total - 1) {
       lastPrint = done;
@@ -40,6 +42,15 @@ const updated = await enrichMissing(store, {
     }
   },
 });
+
+// Same once-per-title MDBList ratings warm-up the app runs on launch.
+const ratingsUpdated = await cacheAllMDBListRatings(store, {
+  limit: 100000,
+  onItem: (item, done, total) => {
+    if (done === total) console.log(`  …mdb ratings ${done}/${total} ${item.title}`);
+  },
+});
+console.log(`mdb ratings cached — ${ratingsUpdated} titles gained scores`);
 
 const out = { ...store };
 const tmp = DATA_FILE + '.enrich-tmp';

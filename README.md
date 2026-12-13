@@ -21,6 +21,8 @@ manager on Linux — you may get a sudo/UAC prompt); if that fails they point yo
 
 Optional, once: run `./setup.sh` (Linux/macOS) or `setup.bat` (Windows) to get a **Tierlist desktop icon / Start Menu shortcut** that launches the app like a normal program (Linux: app-menu entry + Desktop copy; macOS: `tierlist.app` in ~/Applications; Windows: Desktop + Start Menu links). Delete the icon anytime to undo.
 
+Both launchers open tierlist in a **dedicated app window** (no tabs, no address bar) when a Chromium-family browser is installed, so it sits in your dock/taskbar like a native app — closing the window stops the pings and the server exits as usual. Prefer a normal browser tab? Set `TIERLIST_PLAIN_BROWSER=1` before launching (or `TIERLIST_BROWSER=<path>` to pick a specific Chromium-family browser).
+
 Or clone this repo and run the same scripts. You normally never stop it: the server shuts
 itself down ~2.5 minutes after you close the tierlist tab (the app pings it every 20s while
 open; no pings → it exits). Close the tab, server dies; run it again and it's back. If the
@@ -96,11 +98,11 @@ Settings → **Integrations**: paste your MDBList API key (mdblist.com → Prefe
 
 ## Enrich everything, cache it
 
-Opening the app quietly backfills missing metadata for the whole library — posters/backdrops, IMDb/TVDB ids, seasons and **full episode guides** for every series, cast, trailer, runtime, TMDB score — and anime get a detached AniList score. Everything caches into `data/tierlist.json`, so later opens are instant. Titles you add fetch their rich data immediately too. Prefer the terminal? `node scripts/enrich.mjs` does the same full pull with progress output (atomic write, `.bak` kept, your words/scores/episode notes never overwritten).
+Opening the app quietly backfills missing metadata for the whole library — posters/backdrops, IMDb/TVDB ids, seasons and **full episode guides** for every series, trailer, runtime, TMDB score — and anime get a detached AniList score. Everything caches into `data/tierlist.json`, so later opens are instant. Titles you add fetch their rich data immediately too. Prefer the terminal? `node scripts/enrich.mjs` does the same full pull with progress output (atomic write, `.bak` kept, your words/scores/episode notes never overwritten).
 
 ## Platforms vs you — detached scores, contrasted
 
-Platform numbers (TMDB, IMDb, MDBList, AniList) are **not your ratings** and never enter your Overall. In details they show as small chips beside your own score; in **Your stats → Platforms vs you** tierlist contrasts them: whose average sits closest to your Overall, and your “soft spots” — titles you rate 2.0+ above the platforms. Cast/trailer/runtime and external links (TMDB/IMDb/TVDB/Trailer) live in details too, plus an **AIOMetadata enrich** button (in the detail ⋯ menu, with Refresh metadata) that fills missing artwork/episode data from your metadata addon (Settings → Integrations: paste your *configured* instance base — the `/stremio/<uuid>` part of your manifest link; verified live 2026-12-13 that bare public roots serve no meta, see [docs/live-integrations.md](docs/live-integrations.md)).
+Platform numbers (TMDB, IMDb, MDBList, AniList) are **not your ratings** and never enter your Overall. In details they show as small chips beside your own score; in **Your stats → Platforms vs you** tierlist contrasts them: whose average sits closest to your Overall, and your “soft spots” — titles you rate 2.0+ above the platforms. Trailer/runtime and external links (TMDB/Trailer/AniList) live in details too, plus a **Refresh metadata** button (in the detail ⋯ menu) that re-pulls TMDB posters/episodes and the TVDB season split (see [docs/live-integrations.md](docs/live-integrations.md)).
 
 ## Development
 

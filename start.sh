@@ -20,8 +20,34 @@ is_ours() {
   fi
 }
 
-# Open the browser: macOS `open`, Linux `xdg-open`, neither is fatal.
+# Open the app like a proper app: a dedicated Chromium app window (no
+# tabs/address bar) when a Chromium-family browser is available, else the
+# default browser. TIERLIST_PLAIN_BROWSER=1 forces a normal tab;
+# TIERLIST_BROWSER overrides which Chromium-family binary to use.
 open_browser() {
+  if [ -z "${TIERLIST_PLAIN_BROWSER:-}" ]; then
+    if [ "$(uname -s)" = "Darwin" ]; then
+      if [ -d "/Applications/Google Chrome.app" ]; then
+        open -na "Google Chrome" --args --app="$1" --window-size=1400,900 --no-first-run >/dev/null 2>&1 && return 0
+      elif [ -d "/Applications/Chromium.app" ]; then
+        open -na "Chromium" --args --app="$1" --window-size=1400,900 --no-first-run >/dev/null 2>&1 && return 0
+      fi
+    else
+      local bin=""
+      if [ -n "${TIERLIST_BROWSER:-}" ]; then
+        bin="$TIERLIST_BROWSER"
+        command -v "$bin" >/dev/null 2>&1 || [ -x "$bin" ] || bin=""
+      else
+        for c in chromium chromium-browser google-chrome google-chrome-stable microsoft-edge brave-browser; do
+          if command -v "$c" >/dev/null 2>&1; then bin="$c"; break; fi
+        done
+      fi
+      if [ -n "$bin" ]; then
+        "$bin" --app="$1" --window-size=1400,900 --no-first-run >/dev/null 2>&1 &
+        return 0
+      fi
+    fi
+  fi
   if command -v open >/dev/null 2>&1; then open "$1" >/dev/null 2>&1 &
   elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$1" >/dev/null 2>&1 &
   fi

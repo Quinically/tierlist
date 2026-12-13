@@ -216,7 +216,8 @@ button { font: inherit; color: inherit; }
 .rate-legend strong { color: var(--ink-soft); font-weight: 600; }
 
 /* ---------- detail modal ---------- */
-.scrim { position: fixed; inset: 0; background: rgba(8, 7, 10, 0.62); z-index: 50; }
+.scrim { position: fixed; inset: 0; background: rgba(8, 7, 10, 0.62); z-index: 50; animation: scrimin 220ms ease both; }
+@keyframes scrimin { from { opacity: 0; } }
 .detail {
   position: fixed; inset: 0; z-index: 60; display: grid; place-items: center;
   padding: clamp(10px, 2.5vh, 30px) clamp(10px, 3vw, 44px);
@@ -232,11 +233,10 @@ button { font: inherit; color: inherit; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), var(--shadow);
   padding: 24px 26px 20px;
   opacity: 0; transform: scale(0.965) translateY(12px);
-  transition: transform 240ms var(--ease), opacity 240ms var(--ease);
+  transition: transform 240ms var(--ease), opacity 240ms var(--ease), --heroTint 700ms ease;
 }
 .detail.open .detail-frame { opacity: 1; transform: none; }
 .detail-grid { display: grid; grid-template-columns: 240px minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
-.detail-close { position: absolute; top: 12px; right: 12px; z-index: 1; }
 .d-col { min-width: 0; }
 .d-col + .d-col { border-left: 1px solid var(--line); padding-left: 26px; }
 .d-col h3 { font-family: var(--font-mono); font-weight: 500; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-mute); margin: 0 0 12px; }
@@ -252,7 +252,25 @@ button { font: inherit; color: inherit; }
 .detail-meta { font-size: 12px; color: var(--ink-mute); line-height: 1.7; }
 .detail-meta a { color: var(--ink-soft); }
 .tmdb-link { font-family: var(--font-mono); font-size: 10.5px; }
-.detail-overview { margin-top: 12px; font-size: 12px; color: var(--ink-soft); line-height: 1.62; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+/* Collapsed = fully hidden (no text at all); only the More button shows.
+   JS animates max-height between 0 and the measured full height. */
+.detail-overview {
+  margin-top: 6px; font-size: 12px; color: var(--ink-soft); line-height: 1.62;
+  overflow: hidden; max-height: 0; opacity: 0; visibility: hidden;
+  transition: max-height 320ms var(--ease), opacity 240ms var(--ease), visibility 0s linear 320ms;
+}
+.detail-overview.is-open {
+  max-height: none; opacity: 1; visibility: visible;
+  transition: max-height 320ms var(--ease), opacity 240ms var(--ease), visibility 0s;
+}
+.detail-overviewbtn {
+  display: block; margin-top: 10px;
+  background: none; border: none; padding: 2px 0 0; cursor: pointer;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.detail-overviewbtn:hover { color: var(--ink); }
+.detail-overviewbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .d-col-side { min-width: 0; }
 .detail-head .iconbtn { margin-left: auto; }
 .detail-section { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 16px; }
@@ -285,7 +303,7 @@ button { font: inherit; color: inherit; }
 .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); outline: none; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .flags { display: flex; gap: 8px; flex-wrap: wrap; }
-.flag { border: 1px solid var(--line-strong); background: transparent; border-radius: 999px; padding: 5px 11px; font-size: 11px; color: var(--ink-soft); cursor: pointer; }
+.flag { border: 1px solid var(--line-strong); background: transparent; border-radius: 999px; padding: 5px 11px; font-size: 11px; color: var(--ink-soft); cursor: pointer; transition: background 150ms var(--ease), color 150ms var(--ease), border-color 150ms var(--ease); }
 .flag[aria-pressed="true"] { border-color: var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
 .detail-saved { margin-top: 14px; font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-mute); }
 
@@ -419,7 +437,7 @@ button { font: inherit; color: inherit; }
 .weight-lock { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-mute); border: 1px dashed var(--line-strong); border-radius: 5px; padding: 4px 8px; }
 
 /* ---------- frames — peak moments ---------- */
-.frames-band { border-top: 1px solid var(--line); padding-top: 16px; }
+.frames-band { border-top: 1px solid var(--line); padding-top: 16px; animation: detailrise 360ms var(--ease) 240ms both; }
 .frames-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 .frames-head h3 { font-family: var(--font-mono); font-weight: 500; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-mute); margin: 0; }
 .frames-count { color: var(--accent); margin-left: 6px; }
@@ -710,41 +728,112 @@ body.lock-scroll { overflow: hidden; }
 /* detail restructure */
 .detail-frame { width: min(980px, 100%); }
 .detail-topbtns { position: absolute; top: 12px; right: 12px; z-index: 5; display: flex; gap: 4px; }
-.detail-close { position: static; }
 /* Cinematic horizontal wallpaper: the title's backdrop bleeds across the
    top of the panel (owner-requested); poster + score stay readable over a
-   scrim that melts into the panel surface. Sticky, like the old head. */
+   scrim that melts into the panel surface. No separator line — with a
+   backdrop the image layer runs 72px past the hero's bottom edge and masks
+   out over the sections below (see the deep-bleed block), so the artwork
+   fades into the panel instead of ending at a hard edge. */
 .detail-hero {
   position: relative; z-index: 1; flex: none;
   margin: -24px -26px 0; padding: 26px 26px 20px;
-  border-bottom: 1px solid var(--line); overflow: hidden;
   background: var(--surface-2);
 }
-.detail-hero-bg { position: absolute; inset: 0; z-index: 0; }
-.detail-hero-bg img { width: 100%; height: 100%; object-fit: cover; object-position: center 24%; display: block; }
+.detail-hero-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.detail-hero-bg img { width: 100%; height: 100%; object-fit: cover; object-position: center 24%; display: block; animation: heroimgin 450ms ease both; }
+@keyframes heroimgin { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .detail-hero-bg img { animation: none; } }
 .detail-hero-scrim {
   position: absolute; inset: 0; display: block;
   background: linear-gradient(180deg,
     color-mix(in srgb, var(--surface) 30%, transparent) 0%,
     color-mix(in srgb, var(--surface) 58%, transparent) 52%,
-    color-mix(in srgb, var(--surface) 94%, transparent) 100%);
+    color-mix(in srgb, var(--surface) 92%, transparent) calc(100% - 72px),
+    var(--surface) 100%);
 }
 .detail-hero .detail-head2 { position: relative; z-index: 1; display: flex; gap: 20px; align-items: flex-start; }
+/* Entrance stagger (replays per open — the head is rebuilt each time):
+   poster, main column, then score rise in, 50ms apart. */
+.detail-head2 > * { animation: detailrise 340ms var(--ease) both; }
+.detail-head2 > :nth-child(2) { animation-delay: 50ms; }
+.detail-head2 > :nth-child(3) { animation-delay: 100ms; }
+@keyframes detailrise { from { opacity: 0; transform: translateY(7px); } }
 .detail-hero.has-backdrop .detail-head-main h2,
 .detail-hero.has-backdrop .detail-head-score,
 .detail-hero.has-backdrop .detail-meta,
-.detail-hero.has-backdrop .detail-overview { text-shadow: 0 1px 14px rgba(0,0,0,0.55), 0 1px 3px rgba(0,0,0,0.6); }
-.detail-topbtns .iconbtn { background: color-mix(in srgb, var(--surface) 55%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-color: var(--line); }
+.detail-hero.has-backdrop .detail-overview,
+.detail-hero.has-backdrop .platform-chip { text-shadow: 0 1px 14px rgba(0,0,0,0.55), 0 1px 3px rgba(0,0,0,0.6); }
+/* The ⋯ is the only top-right button now (prev/next/× removed — Esc,
+   scrim click and ←/→ keys still travel/close). No background at rest:
+   a faint ghost you only notice on hover/focus/open. */
+.detail-topbtns .iconbtn {
+  background: transparent; border-color: transparent;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  color: var(--ink); opacity: 0.45;
+  filter: drop-shadow(0 1px 6px rgba(0,0,0,0.45));
+  transition: opacity 150ms var(--ease), background 150ms var(--ease), border-color 150ms var(--ease), color 150ms var(--ease);
+}
+.detail-topbtns .iconbtn:hover,
+.detail-topbtns .iconbtn:focus-visible,
+.detail-topbtns .iconbtn[aria-expanded="true"] {
+  opacity: 1; background: color-mix(in srgb, var(--surface) 55%, transparent);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-color: var(--line);
+}
+.detail-topbtns .iconbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 1000px) { .detail-hero { margin: -18px -18px 0; padding: 20px 18px 16px; } }
 .detail-thumb { width: 104px; aspect-ratio: 2/3; object-fit: cover; border-radius: var(--radius); border: 1px solid var(--line-strong); background: var(--surface-2); flex: none; }
+/* Poster rail: poster + scraped ratings stacked in its own width */
+.detail-postercol { flex: none; width: 104px; display: flex; flex-direction: column; gap: 9px; }
+.detail-postercol .detail-thumb { width: 100%; }
 .detail-head-main { flex: 1; min-width: 0; }
 .detail-head-main h2 { font-family: var(--font-display); font-size: 27px; font-weight: 500; line-height: 1.12; margin: 2px 0 6px; }
-.detail-head-score { text-align: right; flex: none; padding-right: 122px; }
+/* Title logo artwork replaces the h2 when TMDB has one (h2 stays in the
+   DOM sr-only for screen readers, and returns if the image fails). */
+.detail-logo {
+  display: block; width: auto; max-width: min(430px, 100%); max-height: 78px;
+  object-fit: contain; object-position: left center; margin: 4px 0 10px;
+  filter: drop-shadow(0 1px 3px rgba(0,0,0,0.8)) drop-shadow(0 4px 20px rgba(0,0,0,0.55));
+}
+.detail-titlewrap { position: relative; }
+.detail-titlewrap .logo-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+.detail-head-score { text-align: right; flex: none; padding-right: 76px; }
 @media (max-width: 860px) { .detail-head-score { padding-right: 0; } }
-.detail-head-score .overall-num { font-size: 52px; min-width: 0; text-align: right; }
+/* Rating block: tabular mono numeral (instrument, not display type),
+   quiet /10 suffix, and box-less pillar columns — value over label. */
+.detail-head-score .overall-num {
+  font-family: "Fraunces", Georgia, serif; font-size: 58px; font-weight: 650; letter-spacing: -0.01em; line-height: 0.95;
+  min-width: 0; text-align: right; font-feature-settings: "lnum" 1, "tnum" 1;
+}
+.detail-head-score .overall-num:not(.empty)::after {
+  content: "/10"; font-size: 14px; font-weight: 500; letter-spacing: 0;
+  color: var(--ink-soft); margin-left: 6px;
+}
 .detail-head-score .overall-num.empty { font-size: 15px; font-family: var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-mute); padding-top: 16px; }
-.detail-head-score .pillars { justify-content: flex-end; margin-bottom: 0; }
-.detail-sections { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 30px; margin-top: 18px; }
+.detail-head-score .pillars { justify-content: flex-end; gap: 16px; margin: 10px 0 0; }
+.detail-head-score .pillar {
+  border: none; background: none; padding: 0; min-width: 56px; text-align: right;
+  font-size: 9.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink);
+  line-height: 1.25;
+}
+.detail-head-score .pillar b {
+  display: block; font-family: "Fraunces", Georgia, serif; font-size: 21px; font-weight: 650; letter-spacing: 0; text-transform: none;
+  color: var(--ink); font-feature-settings: "lnum" 1, "tnum" 1; line-height: 1.1; margin-bottom: 3px;
+}
+/* Strength meter: a hairline track under the number, filled in
+   proportion to the score (ov/10), animating as scores are edited. */
+.overall-meter {
+  width: 200px; height: 3px; border-radius: 999px; margin: 10px 0 0 auto;
+  background: color-mix(in srgb, var(--ink) 16%, transparent); overflow: hidden;
+}
+.overall-meter-fill {
+  display: block; height: 100%; border-radius: 999px;
+  background: var(--ink); opacity: 0.85;
+  transition: width 320ms var(--ease);
+}
+@media (max-width: 860px) { .overall-meter { margin-left: 0; } }
+/* positioned + z-indexed so the hero's bleed tail paints behind the
+   score/take headings it fades under, never over them */
+.detail-sections { position: relative; z-index: 1; display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 30px; margin-top: 18px; animation: detailrise 360ms var(--ease) 120ms both; }
 .detail-sections h3 { font-family: var(--font-mono); font-weight: 500; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-mute); margin: 0 0 12px; }
 .metric-grid.two { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
 @media (max-width: 860px) {
@@ -872,18 +961,57 @@ body.lock-scroll { overflow: hidden; }
 /* ---------- episodes: their own band inside a series ----------
    Distinct from the show's scores: stills-first rows, season navigator,
    watched toggles + your episode score/note. No chrome color beyond accent. */
-.episodes-band { border-top: 1px solid var(--line-strong); padding-top: 18px; }
+.episodes-band { border-top: 1px solid var(--line-strong); padding-top: 18px; animation: detailrise 360ms var(--ease) 180ms both; }
 .episodes-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .episodes-head h3 { font-family: var(--font-mono); font-weight: 500; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink); margin: 0; }
 .episodes-count { color: var(--ink-soft); margin-left: 6px; letter-spacing: 0.02em; text-transform: none; }
 .episodes-controls { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .episodes-controls input[type="search"] { background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 999px; padding: 6px 14px; font-size: 12px; min-width: 150px; }
 .episodes-controls input[type="search"]:focus { border-color: var(--accent); outline: none; }
+/* season picker menu (replaces the native <select> popup): pill button
+   matched to .select, panel matched to the detail ⋯ menu */
+.ep-seasonwrap { position: relative; display: inline-flex; align-items: center; gap: 8px; }
+.ep-seasonbtn {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line-strong); border-radius: 999px;
+  padding: 6px 12px 6px 14px; font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+.ep-seasonbtn:hover { background: var(--surface-2); border-color: var(--ink-mute); }
+.ep-seasonbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ep-seasonchev { width: 12px; height: 12px; color: var(--ink-mute); transition: transform 140ms var(--ease); }
+.ep-seasonwrap.is-open .ep-seasonchev { transform: rotate(180deg); }
+.ep-seasonmenu {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 30;
+  min-width: max(100%, 232px); max-height: min(300px, 60vh); overflow-y: auto;
+  background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 6px;
+  animation: ep-seasonin 140ms var(--ease);
+}
+.ep-seasonmenu[hidden] { display: none; }
+.ep-seasonmenu.is-up { top: auto; bottom: calc(100% + 6px); }
+@keyframes ep-seasonin { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .ep-seasonmenu { animation: none; } .ep-seasonchev { transition: none; } }
+.ep-seasonopt {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  text-align: left; background: none; border: none; border-radius: 8px;
+  padding: 8px 10px; font-size: 12.5px; color: var(--ink-soft); cursor: pointer;
+}
+.ep-seasonopt:hover, .ep-seasonopt:focus { background: var(--chip-hover); color: var(--ink); outline: none; }
+.ep-seasonopt.is-selected { background: var(--chip); color: var(--ink); font-weight: 600; }
+.ep-seasonopt-check { width: 12px; flex: none; text-align: center; font-size: 11px; color: var(--accent); }
+.ep-seasonopt-name { flex: 1; white-space: nowrap; }
+.ep-seasonmenu-cur {
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-radius: 999px; padding: 2px 7px; flex: none;
+}
+.ep-seasonmenu-meta { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-mute); flex: none; }
 .ep-progress { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; margin-bottom: 8px; }
 .ep-progress-fill { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width 240ms var(--ease); width: 0; }
 .ep-nextline { font-size: 12px; color: var(--ink-soft); margin: 0 0 12px; min-height: 16px; }
 .ep-list { display: flex; flex-direction: column; }
-.ep-row { display: flex; gap: 14px; align-items: flex-start; padding: 12px 10px; border-bottom: 1px solid var(--line); border-radius: 10px; }
+.ep-row { display: flex; gap: 14px; align-items: flex-start; padding: 12px 10px; border-bottom: 1px solid var(--line); border-radius: 10px; transition: background 140ms var(--ease); }
 .ep-row:hover { background: var(--chip); }
 .ep-row.is-next { background: color-mix(in srgb, var(--accent) 7%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
 .ep-row.is-watched .ep-title { color: var(--ink-soft); }
@@ -916,13 +1044,19 @@ body.lock-scroll { overflow: hidden; }
   .ep-actions { flex-direction: row; align-items: center; }
 }
 
-/* ---------- platform chips + detail links (detached scores) ---------- */
-.platform-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+/* ---------- platform chips + detail links (detached scores) ----------
+   Bare logo + quiet score, no pill chrome (the earlier sleek look,
+   restored). They now live under the poster, where the hero scrim is
+   darkest, so they stay readable without any backing plate. */
+.platform-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
 .platform-chips:empty { display: none; }
-.platform-chip { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.04em; color: var(--ink-soft); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 9px; }
-.platform-chip b { color: var(--ink); font-weight: 600; }
-.detail-cast { font-size: 12px; color: var(--ink-soft); margin: 8px 0 0; }
-.detail-runtime { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-mute); margin-top: 4px; }
+.platform-chip { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.04em; color: var(--ink-soft); }
+.platform-chip b { color: var(--ink-soft); font-weight: 600; }
+.platform-chip .platicon { width: 14px; height: 14px; display: block; flex: none; opacity: 0.92; }
+.platform-chip .platicon-wide { width: 26px; height: auto; }
+.platform-chip .rt-sep { color: var(--ink-mute); }
+.platform-chip .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.detail-runtime { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-mute); margin-top: 10px; }
 .detail-links { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; }
 .detail-link { font-size: 12px; color: var(--ink-soft); text-decoration: none; }
 .detail-link:hover { color: var(--ink); text-decoration: underline; }
@@ -964,7 +1098,14 @@ body.lock-scroll { overflow: hidden; }
 
 /* Deep bleed: sampled backdrop colour (--heroTint, set by detail.js)
    tints the whole panel from the hero downward, fading out — Nuvio-style
-   dynamic background, fitted to our flat surfaces. */
+   dynamic background, fitted to our flat surfaces. Registered as a colour
+   so its arrival (async canvas sample, ~a second in) fades over 700ms
+   instead of snapping the panel edges to the new colour. */
+@property --heroTint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
 .detail-frame {
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--heroTint, transparent) 34%, transparent) 0%, color-mix(in srgb, var(--heroTint, transparent) 14%, transparent) 34%, transparent 62%),
@@ -974,7 +1115,17 @@ body.lock-scroll { overflow: hidden; }
   background: linear-gradient(180deg,
     color-mix(in srgb, var(--heroTint, var(--surface)) 26%, transparent) 0%,
     color-mix(in srgb, var(--surface) 58%, transparent) 52%,
-    color-mix(in srgb, var(--surface) 94%, transparent) 100%);
+    color-mix(in srgb, var(--surface) 92%, transparent) calc(100% - 72px),
+    var(--surface) 100%);
+}
+/* Bleed tail: with artwork, the image+scrim layer extends 72px below the
+   hero and masks to transparent there — the artwork's own colours melt
+   into the frame's tint gradient underneath instead of stopping at a
+   line. No image, no tail (the flat hero keeps its surface). */
+.detail-hero.has-backdrop .detail-hero-bg {
+  height: calc(100% + 72px); bottom: auto;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 72px), transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 72px), transparent 100%);
 }
 .ep-grid-note { text-align: center; margin-top: 8px; }
 .ep-cell.is-selected { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -1012,7 +1163,9 @@ body.lock-scroll { overflow: hidden; }
   position: absolute; right: 0; top: calc(100% + 6px); width: 290px; z-index: 20;
   background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--radius);
   box-shadow: var(--shadow); padding: 6px;
+  animation: detailpop 170ms var(--ease); transform-origin: top right;
 }
+@keyframes detailpop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
 .detail-menu[hidden] { display: none; }
 .detail-menu-item { display: block; width: 100%; text-align: left; background: none; border: none; border-radius: 8px; padding: 9px 10px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .detail-menu-item:hover:not([disabled]) { background: var(--chip-hover); }
