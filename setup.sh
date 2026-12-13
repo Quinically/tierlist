@@ -8,6 +8,44 @@ set -eu
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 chmod +x "$APP_DIR/start.sh" "$APP_DIR/stop.sh" 2>/dev/null || true
 
+# Foolproofing: tierlist needs Python 3.9+. If it's missing, try the
+# platform's own installer (may ask for sudo / an admin prompt), then
+# re-check. Worst case we print the python.org fallback and stop here,
+# before creating any half-broken launcher.
+ensure_python() {
+  if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null; then
+    return 0
+  fi
+  echo "tierlist needs Python 3.9+ — not found here yet. Trying to install it..."
+  case "$(uname -s)" in
+    Darwin)
+      # Downloaded files carry quarantine; clear it for this folder so
+      # Gatekeeper doesn't nag about the scripts/.app inside it.
+      xattr -dr com.apple.quarantine "$APP_DIR" 2>/dev/null || true
+      if command -v brew >/dev/null 2>&1; then
+        brew install python || true
+      elif command -v xcode-select >/dev/null 2>&1; then
+        xcode-select --install || true
+        echo "Finish the Apple install prompt, wait for it to complete, then run ./setup.sh again."
+        return 1
+      fi
+      ;;
+    *)
+      if command -v apt-get >/dev/null 2>&1; then
+        sudo apt-get update && sudo apt-get install -y python3 || true
+      elif command -v dnf >/dev/null 2>&1; then
+        sudo dnf install -y python3 || true
+      elif command -v pacman >/dev/null 2>&1; then
+        sudo pacman -S --needed python || true
+      elif command -v apk >/dev/null 2>&1; then
+        sudo apk add python3 || true
+      fi
+      ;;
+  esac
+  command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null
+}
+ensure_python || { echo "Install Python 3 from https://www.python.org/downloads/ (or your package manager), then re-run ./setup.sh."; exit 1; }
+
 case "$(uname -s)" in
   Darwin)
     # Build a small .app bundle inside the app folder and link it into

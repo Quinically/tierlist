@@ -7,16 +7,27 @@ setlocal
 cd /d "%~dp0"
 set "PORT=8765"
 
-rem Find Python: py launcher first, then python on PATH.
+rem Find Python 3.9+: py launcher first, then python on PATH.
+rem If missing, try winget install, then fall back to python.org.
 set "PY="
 where py >nul 2>nul && set "PY=py -3"
 if not defined PY where python >nul 2>nul && set "PY=python"
-if not defined PY (
-  echo tierlist needs Python 3. Install it from https://www.python.org/downloads/
-  echo ^(tick "Add python.exe to PATH" during install^), then run this again.
-  pause
-  exit /b 1
-)
+if defined PY %PY% -c "import sys; sys.exit(0 if sys.version_info>=(3,9) else 1)" >nul 2>nul || set "PY="
+if not defined PY goto :install_python
+goto :python_ready
+:install_python
+echo Python 3 not found - trying winget install ^(you may see a prompt^)...
+where winget >nul 2>nul && winget install -e --id Python.Python.3.13 --accept-source-agreements --accept-package-agreements
+where py >nul 2>nul && set "PY=py -3"
+if not defined PY where python >nul 2>nul && set "PY=python"
+if defined PY %PY% -c "import sys; sys.exit(0 if sys.version_info>=(3,9) else 1)" >nul 2>nul || set "PY="
+if defined PY goto :python_ready
+echo Could not find or install Python 3 automatically.
+echo Opening https://www.python.org/downloads/ - install Python 3, tick "Add python.exe to PATH", then run this again.
+start https://www.python.org/downloads/
+pause
+exit /b 1
+:python_ready
 
 rem Already running? Just open the browser.
 powershell -NoProfile -Command "try { Invoke-RestMethod -TimeoutSec 2 http://localhost:%PORT%/api/health | Out-Null; exit 0 } catch { exit 1 }"

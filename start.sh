@@ -8,7 +8,7 @@ PIDFILE="$DIR/.tierlist2.pid"
 LOGFILE="$DIR/.tierlist2.log"
 
 PY="$(command -v python3 || command -v python)"
-[ -z "$PY" ] && { echo "tierlist: python 3 is required" >&2; exit 1; }
+[ -z "$PY" ] && { echo "tierlist: Python 3 is required — run ./setup.sh (it can install Python for you) or see https://www.python.org/downloads/" >&2; exit 1; }
 
 # Linux reads /proc; macOS has no /proc, so fall back to ps there.
 is_ours() {

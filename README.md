@@ -9,8 +9,10 @@ Not a streaming app — it tracks what you've watched and what you thought of it
 
 ## Running it
 
-You need Python 3. That's the only dependency (the server is Python stdlib; the front end
-is vanilla JS/CSS, no build step, no Electron).
+You need Python 3.9+. That's the only dependency (the server is Python stdlib; the front end
+is vanilla JS/CSS, no build step, no Electron). The setup/launcher scripts check for Python
+and try to install it for you (winget on Windows, Homebrew/Xcode tools on macOS, your package
+manager on Linux — you may get a sudo/UAC prompt); if that fails they point you to python.org.
 
 **Download:** grab `tierlist-<version>.zip` from Releases, unzip it anywhere, then:
 
