@@ -10,7 +10,7 @@ NAME="tierlist-$VER"
 STAGE="$ROOT/dist/$NAME"
 rm -rf "$STAGE" "$ROOT/dist/$NAME.zip"
 mkdir -p "$STAGE"
-for f in server.py start.sh stop.sh start.bat stop.bat README.md LICENSE VERSION tierlist2.svg; do
+for f in server.py start.sh stop.sh start.bat stop.bat setup.sh setup.bat README.md LICENSE VERSION tierlist2.svg tierlist2.ico tierlist2.desktop; do
   cp "$ROOT/$f" "$STAGE/"
 done
 cp -R "$ROOT/src" "$ROOT/seed" "$STAGE/"

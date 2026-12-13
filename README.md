@@ -17,6 +17,8 @@ is vanilla JS/CSS, no build step, no Electron).
 - **Windows:** double-click `start.bat` (it opens your browser; `stop.bat` stops it if you ever need to). If it says Python is missing, install Python 3 from python.org with "Add to PATH" ticked.
 - **Linux/macOS:** `./start.sh` (`./stop.sh` to stop by hand).
 
+Optional, once: run `./setup.sh` (Linux/macOS) or `setup.bat` (Windows) to get a **Tierlist desktop icon / Start Menu shortcut** that launches the app like a normal program (Linux: app-menu entry + Desktop copy; macOS: `tierlist.app` in ~/Applications; Windows: Desktop + Start Menu links). Delete the icon anytime to undo.
+
 Or clone this repo and run the same scripts. You normally never stop it: the server shuts
 itself down ~2.5 minutes after you close the tierlist tab (the app pings it every 20s while
 open; no pings → it exits). Close the tab, server dies; run it again and it's back. If the
