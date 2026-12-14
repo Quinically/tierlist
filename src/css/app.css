@@ -165,20 +165,76 @@ button { font: inherit; color: inherit; }
 .progress-note { position: absolute; bottom: 8px; left: 8px; max-width: 62%; font-size: 9px; letter-spacing: 0; text-transform: none; font-family: var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card:focus-visible { outline: none; }
 .card:focus-visible .card-poster { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
-/* Display-only tag chip: one tag + count, no hover expansion (the full list
-   is in the native tooltip / detail modal), and clicks never reach the card. */
-.poster-tags { position: absolute; left: 8px; top: 8px; z-index: 3; max-width: calc(100% - 56px); }
-.poster-tag {
-  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; max-width: 100%;
-  font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.05em; text-transform: uppercase;
-  color: color-mix(in srgb, #EDE6D6 82%, transparent);
-  background: rgba(18, 16, 14, 0.5); border: 1px solid rgba(237, 230, 214, 0.14);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-radius: 999px; padding: 1.5px 6px;
+/* Tag overlay on the poster (top-left): collapsed it is a quiet squared
+   label — first tag, a hairline-divided "+N" count and a chevron, covering
+   little artwork. Clicking it (bindWall toggles .is-open and swallows the
+   click so the card never opens) drops a solid popover panel in the
+   .ep-seasonmenu language: surface-2, 1px line-strong, --radius, --shadow;
+   tag colours survive only as 6px dots. No hover expansion, no
+   :focus-within — Escape / click-outside / a second click closes it. */
+.poster-tags {
+  position: absolute; left: 8px; top: 8px; z-index: 3; max-width: calc(100% - 56px);
+  cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
 }
-.poster-tag-label { overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
-.poster-tag-more { opacity: 0.6; flex: none; }
+.poster-tags.is-open { z-index: 6; width: calc(100% - 16px); max-width: calc(100% - 16px); }
+.poster-tag {
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; max-width: 100%;
+  font-family: var(--font-mono); font-size: 8.5px; line-height: 1.2; letter-spacing: 0.11em; text-transform: uppercase;
+  color: #EDE6D6;
+  background: rgba(16, 14, 18, 0.6); border: 1px solid rgba(237, 230, 214, 0.18); border-radius: 6px;
+  backdrop-filter: blur(10px) saturate(1.25); -webkit-backdrop-filter: blur(10px) saturate(1.25);
+  padding: 3px 7px;
+  transition: border-color 160ms var(--ease), background 160ms var(--ease), color 160ms var(--ease);
+}
+.poster-tags:hover .poster-tag {
+  border-color: color-mix(in srgb, var(--accent) 65%, rgba(237, 230, 214, 0.18));
+  background: rgba(16, 14, 18, 0.74);
+}
+.poster-tags.is-open .poster-tag {
+  background: var(--surface-2); backdrop-filter: none; -webkit-backdrop-filter: none;
+  border-color: var(--line-strong); color: var(--ink);
+}
+.poster-tag-label { overflow: hidden; text-overflow: ellipsis; max-width: 118px; }
+.poster-tag-more {
+  flex: none; color: var(--accent);
+  border-left: 1px solid rgba(237, 230, 214, 0.22); padding-left: 5px; margin-left: 1px;
+}
+.poster-tags.is-open .poster-tag-more { border-left-color: var(--line-strong); }
 .poster-tag-dot { width: 5px; height: 5px; border-radius: 50%; flex: none; }
+.poster-tag-chev {
+  width: 5px; height: 5px; flex: none; margin: 0 1px;
+  border-right: 1px solid currentColor; border-bottom: 1px solid currentColor;
+  opacity: 0.65; transform: rotate(45deg);
+  transition: transform 180ms var(--ease), opacity 160ms var(--ease);
+}
+.poster-tags.is-open .poster-tag-chev { opacity: 1; transform: rotate(225deg); }
+.poster-tag-panel {
+  display: none; margin-top: 4px; width: 100%; box-sizing: border-box;
+  background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 6px; color: var(--ink-soft);
+}
+.poster-tags.is-open .poster-tag-panel { display: block; animation: poster-tag-in 160ms var(--ease) both; }
+@keyframes poster-tag-in { from { opacity: 0; transform: translateY(-3px); } }
+.poster-tag-panel-head {
+  display: flex; align-items: center; gap: 8px;
+  font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-mute);
+  border-bottom: 1px solid var(--line); padding: 3px 6px 6px; margin-bottom: 4px;
+}
+.poster-tag-close { margin-left: auto; font-size: 14px; line-height: 1; color: var(--ink-mute); }
+.poster-tag-list {
+  display: flex; flex-direction: column;
+  max-height: min(164px, 38vh); overflow-y: auto; scrollbar-width: thin;
+  scrollbar-color: var(--surface-3) transparent;
+}
+.poster-tag-row {
+  display: flex; align-items: center; gap: 7px; border-radius: 6px; padding: 5px 6px;
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-soft);
+}
+.poster-tag-row:hover { background: var(--chip); color: var(--ink); }
+.poster-tag-row .poster-tag-dot { width: 6px; height: 6px; }
+.poster-tag-row-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-poster:has(.poster-tags) .ribbon { top: 38px; }
+@media (prefers-reduced-motion: reduce) { .poster-tags.is-open .poster-tag-panel { animation: none; } }
 .quick { position: absolute; left: 8px; bottom: 8px; z-index: 4; display: flex; gap: 6px; opacity: 0; pointer-events: none; transition: opacity 150ms var(--ease); }
 .card:hover .quick, .card:focus-within .quick { opacity: 1; pointer-events: auto; }
 .wall.tagging .quick { display: none !important; }

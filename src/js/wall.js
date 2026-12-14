@@ -88,6 +88,28 @@ function cardHTML(item, index) {
     : ['watching', 'planning', 'paused', 'dropped', 'scattered', 'rewatching'].includes(status)
       ? `<span class="badge ribbon ${status}">${escapeHTML(statusLabel(status))}</span>` : '';
   const isSel = view.tagMode && view.selected.has(item.id);
+  // Tag overlay: a display-only span inside the card button (never a nested
+  // focusable, which would be invalid HTML). Click toggles the full list;
+  // bindWall swallows the click so it can never open the title. The full
+  // list also stays in the card's aria-label above for screen readers.
+  const tagOverlay = tagObjs.length ? `
+        <span class="poster-tags" title="${escapeHTML(tagLabels.join(' · '))}">
+          <span class="poster-tag">
+            <span class="poster-tag-dot" aria-hidden="true" style="background:${escapeHTML(tagObjs[0].color || '#8A8A96')}"></span>
+            <span class="poster-tag-label">${escapeHTML(tagObjs[0].label)}</span>
+            ${tagObjs.length > 1 ? `<span class="poster-tag-more">+${tagObjs.length - 1}</span>` : ''}
+            <span class="poster-tag-chev" aria-hidden="true"></span>
+          </span>
+          <span class="poster-tag-panel">
+            <span class="poster-tag-panel-head">
+              <span>Tags</span>
+              <span class="poster-tag-close" aria-hidden="true">×</span>
+            </span>
+            <span class="poster-tag-list">
+              ${tagObjs.map(t => `<span class="poster-tag-row" title="${escapeHTML(t.label)}"><span class="poster-tag-dot" aria-hidden="true" style="background:${escapeHTML(t.color || '#8A8A96')}"></span><span class="poster-tag-row-label">${escapeHTML(t.label)}</span></span>`).join('')}
+            </span>
+          </span>
+        </span>` : '';
   return `
     <button class="card${isSel ? ' selected' : ''}" data-id="${escapeHTML(item.id)}" style="--index:${index}" aria-label="${escapeHTML(tagLabels.length ? `${item.title} — ${tagLabels.join(', ')}` : item.title)}" title="${escapeHTML(tooltip)}" ${view.tagMode ? `aria-pressed="${isSel}"` : ''}>
       <span class="card-poster">
@@ -103,7 +125,7 @@ function cardHTML(item, index) {
           const label = item.progress || (epNext && epBadge.watched > 0 ? `${episodeCode(epNext)} next` : epBadge?.pct ? `${epBadge.pct}% watched` : '');
           return label ? `<span class="badge progress-note" title="${escapeHTML(label)}">${escapeHTML(label)}</span>` : '';
         })()}
-        ${tagObjs.length ? `<span class="poster-tags" title="${escapeHTML(tagLabels.join(' · '))}"><span class="poster-tag"><span class="poster-tag-dot" style="background:${escapeHTML(tagObjs[0].color || '#8A8A96')}"></span><span class="poster-tag-label">${escapeHTML(tagObjs[0].label)}</span>${tagObjs.length > 1 ? `<span class="poster-tag-more">+${tagObjs.length - 1}</span>` : ''}</span></span>` : ''}
+        ${tagOverlay}
       </span>
       ${s.showTitles !== false ? `<span class="card-name">${escapeHTML(item.title)}</span>` : ''}
       ${s.showMeta !== false ? `<span class="card-sub">${escapeHTML(item.year || '—')} · ${item.type === 'tv' ? 'series' : 'film'}</span>` : ''}
@@ -310,9 +332,51 @@ export function bindWall(root, { onOpen }) {
     const s = document.getElementById('searchInput'); if (s) s.value = '';
     refresh();
   }));
-  // The tag chip is display-only: swallow its clicks so it never opens the
-  // title (it used to bubble up to the card button).
-  root.querySelectorAll('.poster-tags').forEach(t => t.addEventListener('click', (e) => e.stopPropagation()));
+  // Tag overlay: click toggles the full tag list. The click is swallowed
+  // (stopPropagation) so it never bubbles to the card button / opens the
+  // title — in tag mode it also must not toggle bulk selection. Escape or a
+  // click anywhere outside closes it. No hover expansion and no
+  // :focus-within pinning, so nothing can get stuck open. While open, the
+  // native title tooltips on the overlay/card are cleared so they don't
+  // pop over the panel; they are restored on close.
+  const setPosterTagsOpen = (el, open) => {
+    const card = el.closest?.('.card');
+    if (open) {
+      el.classList.add('is-open');
+      // The panel lives inside .card-poster (overflow:hidden), so cap the
+      // list to the artwork that's actually left at this density instead of
+      // letting small posters clip it.
+      const list = el.querySelector('.poster-tag-list');
+      const panel = el.querySelector('.poster-tag-panel');
+      const poster = el.closest?.('.card-poster');
+      if (list && panel && poster) {
+        const space = poster.getBoundingClientRect().bottom - panel.getBoundingClientRect().top - 8;
+        const chrome = panel.getBoundingClientRect().height - list.getBoundingClientRect().height;
+        list.style.maxHeight = Math.max(40, Math.min(164, space - chrome)) + 'px';
+      }
+      if (card && card.title && !card.dataset.tagOverlayTitle) { card.dataset.tagOverlayTitle = card.title; card.title = ''; }
+      if (el.title && !el.dataset.tagOverlayTitle) { el.dataset.tagOverlayTitle = el.title; el.title = ''; }
+    } else {
+      el.classList.remove('is-open');
+      const list = el.querySelector('.poster-tag-list');
+      if (list) list.style.maxHeight = '';
+      if (card?.dataset.tagOverlayTitle) { card.title = card.dataset.tagOverlayTitle; delete card.dataset.tagOverlayTitle; }
+      if (el.dataset.tagOverlayTitle) { el.title = el.dataset.tagOverlayTitle; delete el.dataset.tagOverlayTitle; }
+    }
+  };
+  const closePosterTags = () => root.querySelectorAll('.poster-tags.is-open').forEach(el => setPosterTagsOpen(el, false));
+  root.querySelectorAll('.poster-tags').forEach(t => t.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const willOpen = !t.classList.contains('is-open');
+    closePosterTags();
+    if (willOpen) setPosterTagsOpen(t, true);
+  }));
+  if (root._posterTagsClick) document.removeEventListener('click', root._posterTagsClick);
+  root._posterTagsClick = (e) => { if (!e.target.closest?.('.poster-tags')) closePosterTags(); };
+  document.addEventListener('click', root._posterTagsClick);
+  if (root._posterTagsKey) document.removeEventListener('keydown', root._posterTagsKey);
+  root._posterTagsKey = (e) => { if (e.key === 'Escape') closePosterTags(); };
+  document.addEventListener('keydown', root._posterTagsKey);
   root.querySelectorAll('.card').forEach(card => card.addEventListener('click', (e) => {
     const q = e.target.closest?.('[data-quick]');
     if (q) {
