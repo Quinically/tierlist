@@ -224,8 +224,8 @@ function detailHTML(item, s) {
   return `
     <div class="detail-topbtns">
       <div class="detail-menuwrap">
-        <button class="iconbtn" id="detailMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Title actions">
-          <svg class="icon" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>
+        <button class="iconbtn detail-menubtn" id="detailMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Title actions">
+          <span class="menubtn-lines" aria-hidden="true"><span></span><span></span><span></span></span>
         </button>
         <div class="detail-menu" id="detailMenu" role="menu" aria-label="Title actions" hidden>
           <button class="detail-menu-item" type="button" id="refreshMetaBtn" role="menuitem">Refresh metadata<span class="menu-sub">TMDB posters/episodes + TVDB season split</span></button>
