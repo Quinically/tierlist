@@ -22,7 +22,7 @@ Ground-up rebuild of the old app at `~/tierlist` (kept untouched). Same data sha
 - `src/js/store.js` — all persistence. `saveSoon()` debounces 700ms; `exportDoc()` for backups (adds `exportedAt`).
 - `src/js/migrate.js` — normalizer for any v1/v2 export. Backfills pillar metrics, migrates statuses.
 - `src/js/scoring.js` — pure math incl. pillar presets (`PILLAR_PRESETS`, `pillarShares(state)`, custom shares). Keep it DOM-free; tests import it directly.
-- `src/js/wall.js`, `rate.js`, `detail.js`, `settings.js`, `addTitle.js`, `welcome` (in app.js) — views. Mutations happen on the object, then `saveSoon()`, then re-render.
+- `src/js/wall.js`, `detail.js`, `settings.js`, `addTitle.js`, `enrich.js`, `welcome` (in app.js) — views. Mutations happen on the object, then `saveSoon()`, then re-render. `#/enrich` is the off-nav one-time enrichment setup; `enrichProgress.js` is its DOM-free bookkeeping (reviewed metrics, per-item completion, media kind).
 - `src/js/insights.js` — pure stats for the You view (era drift, metric profile, pillars, gaps, memory lane). DOM-free like `scoring.js`; foggy/forgot never contribute an Overall. `src/js/you.js` only renders it.
 - `src/js/tags.js` — pure tag-definition ops (rename/recolor/merge/delete + use counts) behind the Settings tag manager. `item.altTitles[]` cleaned by `cleanAltTitles` in `migrate.js`, filled from TMDB, searchable on the wall.
 - `src/js/frames.js` — Frames: per-title screenshot galleries. Files on disk at `data/screenshots/<Title>/`; order is manual (drag), stored in `item.screenshots`; server routes `GET /api/screenshots/<folder>` (list), `PUT` (upload, image exts only, never overwrites silently), `DELETE` (removes file), `GET /screenshots/<folder>/<name>` (the image).
@@ -41,7 +41,8 @@ Ground-up rebuild of the old app at `~/tierlist` (kept untouched). Same data sha
    screenshots[] (filenames, manual order — files live in data/screenshots/<Title>),
    imdbId, tvdbId, traktId, seasons[], episodes{} ("s:n" → ep meta + watched/rating/note),
    nextEpisode{season,number,title,airDate}, externalRatings{tmdb,imdb,mdblist,anilist,…} (detached),
-   mdblistRating, mdblistState, trailerYoutube, runtimeMinutes, logoUrl, logoCheckedAt, anilist{} }`
+   mdblistRating, mdblistState, trailerYoutube, runtimeMinutes, logoUrl, logoCheckedAt, anilist{},
+   enrich{reviewed{metricId:true}, doneAt} }`
 
 Metric weights: global in `store.metrics[].weight` (Settings edits), per-title in `item.weights` (wins).
 Store-level prefs: `pillarPreset` (+`pillarSharesCustom`) for pillar shares, `posterDensity` (s/m/l), `wallPrefs` (persisted wall sort/group/filters), `episodeBands` (grid colour keys `{label,color,min}` desc — display only, cleaned by `cleanEpisodeBands`).

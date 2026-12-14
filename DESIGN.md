@@ -87,7 +87,7 @@ components:
 
 Synthesis, translated from three reference systems in the awesome-design-md collection (Spotify, Runway, Linear): a near-black cocoon where the artwork is the only color, an interface that retreats to hairlines and pill controls, and a single functional accent reserved for focus, selection, progress, and key numbers. Posters are the album art of this library — the UI stays achromatic so they glow.
 
-Headlines are plain functional titles (Library, Rate, Your stats, Settings) in a single grotesk voice with tight tracking. No slogans, no eyebrows, no decorative color. The layout is a persistent left sidebar (search, views, Era/Status/Tag filter lists with counts, Add, saved state, theme) beside a scrolling content column; on narrow screens it collapses to a top block with scrollable filter chips. Desktop-first; mobile is a supported collapse.
+Headlines are plain functional titles (Library, Your stats, Settings) in a single grotesk voice with tight tracking. No slogans, no eyebrows, no decorative color. The layout is a persistent left sidebar (search, views, Era/Status/Tag filter lists with counts, Add, saved state, theme) beside a scrolling content column; on narrow screens it collapses to a top block with scrollable filter chips. Desktop-first; mobile is a supported collapse.
 
 **Key Characteristics:**
 - Near-black surface ladder (#121212 → #181818 → #1F1F1F → #252525), hairline borders, no visible panel chrome competing with art.
@@ -101,7 +101,7 @@ Headlines are plain functional titles (Library, Rate, Your stats, Settings) in a
 Achromatic near-black ladder; the single chromatic accent is muted terracotta. Light theme is a paper inversion with a deepened green for contrast.
 
 ### Primary
-- **Terracotta** (#D08A7C): focus rings, text selection, progress bars, Rate Overall column, podium scores, Up-next priority badges. Never backgrounds, never decoration.
+- **Terracotta** (#D08A7C): focus rings, text selection, progress bars, Overall numerals, podium scores, Up-next priority badges. Never backgrounds, never decoration.
 
 ### Neutral
 - **Cocoon Black** (#121212): app background (dark).
@@ -128,7 +128,7 @@ Achromatic near-black ladder; the single chromatic accent is muted terracotta. L
 **Character:** One grotesk voice from display to caption; hierarchy comes from weight (700 headings, 400 body, 600 buttons) and size, with tight negative tracking on titles. Mono is reserved for data so scores and counts read as instrument readouts.
 
 ### Hierarchy
-- **Display** (Inter 700, clamp(22px, 2.6vw, 28px), 1.1, -0.02em): page titles only — Library, Rate, Your stats, Settings. Plain words, sentence case, no taglines.
+- **Display** (Inter 700, clamp(22px, 2.6vw, 28px), 1.1, -0.02em): page titles only — Library, Your stats, Settings. Plain words, sentence case, no taglines.
 - **Title** (Inter 700, 22px, 1.2): detail panel title, section heads.
 - **Body** (Inter 400, 14px, 1.5): UI text, fields, panels.
 - **Label** (JetBrains Mono 500, 11px, 0.14em, uppercase): micro-labels, table heads, badges, counts.
@@ -139,7 +139,7 @@ Achromatic near-black ladder; the single chromatic accent is muted terracotta. L
 
 ## Layout
 
-Desktop shell: 252px sticky sidebar (view nav, independently scrolling Era/Status/Tag filter lists with counts, Add/saved/theme pinned at the bottom) + flexible content column (max ~1560px, padded clamp(16px, 3vw, 32px)). The wall toolbar (filters/group/size/sort) is sticky under the slim masthead while shelves scroll beneath it, and an Up next strip (priority queue posters) sits above the grid when queued titles exist. Wall grouping turns the grid into era/status/category shelves with ruled section heads (name, count, average). Poster density: Small ≥104px, Medium ≥148–168px, Large ≥212px columns, 3:4 posters. Rate is a wide table inside a horizontally scrolling frame with sticky Title and Overall columns and pillar-grouped header rows. Detail is a centered ~980px panel: sticky header (thumb, title/meta, Overall + pillars, prev/next buttons), then Score | Your take sections, then Frames. Your stats leads with three insight cards and a Top rated podium, then a two-column panel grid. ≤1020px: sidebar collapses to a top block (search, nav row, scrollable filter-chip rows, Add + theme); content stacks single-column. Mobile is supported, not designed separately.
+Desktop shell: 252px sticky sidebar (view nav, independently scrolling Era/Status/Tag filter lists with counts, Add/saved/theme pinned at the bottom) + flexible content column (max ~1560px, padded clamp(16px, 3vw, 32px)). The wall toolbar (filters/group/size/sort) is sticky under the slim masthead while shelves scroll beneath it, and an Up next strip (priority queue posters) sits above the grid when queued titles exist. Wall grouping turns the grid into era/status/category shelves with ruled section heads (name, count, average). Poster density: Small ≥104px, Medium ≥148–168px, Large ≥212px columns, 3:4 posters. Detail is a centered ~980px panel: sticky header (thumb, title/meta, Overall + pillars, prev/next buttons), then Score | Your take sections, then Frames. Your stats leads with three insight cards and a Top rated podium, then a two-column panel grid. ≤1020px: sidebar collapses to a top block (search, nav row, scrollable filter-chip rows, Add + theme); content stacks single-column. Mobile is supported, not designed separately.
 
 ## Elevation & Depth
 

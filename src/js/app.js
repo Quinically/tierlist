@@ -2,8 +2,8 @@
 import * as store from './store.js';
 import { renderWall, bindWall, setQuery, currentView, initWallPrefs, persistWallPrefs, resetWallPrefs } from './wall.js';
 import { escapeHTML, STATUSES, statusLabel } from './util.js';
-import { renderRate, bindRate } from './rate.js';
 import { renderYou, bindYou } from './you.js';
+import { renderEnrich, bindEnrich } from './enrich.js';
 import { renderSettings, bindSettings } from './settings.js';
 import { openDetail, closeDetail } from './detail.js';
 import { enrichMissing } from './tmdb.js';
@@ -45,7 +45,9 @@ export function toast(msg) {
   toastEl._t = setTimeout(() => toastEl.classList.remove('show'), 2600);
 }
 
-const ROUTES = { '#/wall': 'wall', '#/rate': 'rate', '#/you': 'you', '#/settings': 'settings' };
+// #/enrich is deliberately off-nav: the one-time setup is reached from
+// Settings, the empty library, or a direct link.
+const ROUTES = { '#/wall': 'wall', '#/you': 'you', '#/settings': 'settings', '#/enrich': 'enrich' };
 const view = () => ROUTES[location.hash] || 'wall';
 
 function syncNav() {
@@ -113,9 +115,9 @@ export function renderMain() {
   paintSidebar();
   syncNav();
   const onOpen = (id) => openDetail(id, refreshCurrent);
-  if (view() === 'rate') {
-    main.innerHTML = renderRate();
-    bindRate(main, { onOpen });
+  if (view() === 'enrich') {
+    main.innerHTML = renderEnrich();
+    bindEnrich(main, { toast, rerender: renderMain, onOpen });
   } else if (view() === 'you') {
     main.innerHTML = renderYou();
     bindYou(main, { onOpen });
@@ -210,7 +212,12 @@ async function boot() {
 // ---- globals -------------------------------------------------------------
 bindAddTitle({
   toast,
-  onAdded: (id) => { if (location.hash !== '#/wall') location.hash = '#/wall'; else renderMain(); openDetail(id, refreshCurrent); },
+  onAdded: (id) => {
+    // The enrichment setup adds titles in place; the wall opens the new title.
+    if (location.hash === '#/enrich') { renderMain(); return; }
+    if (location.hash !== '#/wall') location.hash = '#/wall'; else renderMain();
+    openDetail(id, refreshCurrent);
+  },
 });
 document.getElementById('addTitleBtn').addEventListener('click', openAddTitle);
 
@@ -271,9 +278,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '/') { e.preventDefault(); document.getElementById('searchInput').focus(); }
   else if (e.key === 'a') { e.preventDefault(); openAddTitle(); }
   else if (e.key === '1') location.hash = '#/wall';
-  else if (e.key === '2') location.hash = '#/rate';
-  else if (e.key === '3') location.hash = '#/you';
-  else if (e.key === '4') location.hash = '#/settings';
+  else if (e.key === '2') location.hash = '#/you';
+  else if (e.key === '3') location.hash = '#/settings';
 });
 
 boot().catch(err => {

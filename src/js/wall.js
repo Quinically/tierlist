@@ -261,6 +261,7 @@ export function renderWall() {
             <p class="hidden-count">Add a title from TMDB, or restore a backup you exported earlier.</p>
             <div class="wall-empty-actions">
               <button type="button" class="btn btn-primary" data-empty-add>+ Add your first title</button>
+              <a class="btn btn-soft" href="#/enrich">Set up my library</a>
               <a class="btn btn-soft" href="#/settings">Restore a backup</a>
             </div>
           </div>`
@@ -367,9 +368,14 @@ export function bindWall(root, { onOpen }) {
   const closePosterTags = () => root.querySelectorAll('.poster-tags.is-open').forEach(el => setPosterTagsOpen(el, false));
   root.querySelectorAll('.poster-tags').forEach(t => t.addEventListener('click', (e) => {
     e.stopPropagation();
-    const willOpen = !t.classList.contains('is-open');
-    closePosterTags();
-    if (willOpen) setPosterTagsOpen(t, true);
+    if (!t.classList.contains('is-open')) {
+      closePosterTags();
+      setPosterTagsOpen(t, true);
+      return;
+    }
+    // Open: the trigger row and the × collapse it; clicks on a tag row
+    // inside the panel do nothing (and never fall through to the card).
+    if (e.target.closest?.('.poster-tag, .poster-tag-close')) setPosterTagsOpen(t, false);
   }));
   if (root._posterTagsClick) document.removeEventListener('click', root._posterTagsClick);
   root._posterTagsClick = (e) => { if (!e.target.closest?.('.poster-tags')) closePosterTags(); };

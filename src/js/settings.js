@@ -9,6 +9,7 @@ import {
   planMDBListSync, applyMDBListPlan,
 } from './integrations.js';
 import { episodeProgress, nextUnwatched, episodeCode } from './episodes.js';
+import { enrichStats } from './enrichProgress.js';
 
 // Spreadsheet-friendly snapshot of the whole library (JSON backup stays canonical).
 export function buildCSV(state) {
@@ -45,6 +46,7 @@ export function renderSettings() {
   const s = getState();
   const eff = pillarShares(s);
   const cleanHidden = (s.library || []).filter(i => i.hideInClean);
+  const es = enrichStats(s.library, s.metrics);
   const effPct = { love: Math.round(eff.love * 100), craft: Math.round(eff.craft * 100), meaning: Math.round(eff.meaning * 100) };
   const path = isApiUp() ? dataFilePath() : 'local browser storage (server API unreachable)';
   return `
@@ -202,13 +204,22 @@ export function renderSettings() {
 
       <section class="panel">
         <h2>Clean view</h2>
-        <p>When on (the default), flagged titles are hidden from the Library wall, its search, and the Up next strip — Rate and Your stats are unchanged. Flag or unflag any title from its detail panel.</p>
+        <p>When on (the default), flagged titles are hidden from the Library wall, its search, and the Up next strip. Your stats are unchanged. Flag or unflag any title from its detail panel.</p>
         <div class="panel-actions">
           <button class="btn ${s.cleanMode !== false ? 'btn-primary' : 'btn-soft'}" type="button" id="cleanToggle" aria-pressed="${s.cleanMode !== false}">Clean view: ${s.cleanMode !== false ? 'On' : 'Off'}</button>
         </div>
         <p class="you-meta" style="margin-top:12px">${cleanHidden.length} hidden:</p>
         <div class="tagmgr-list" style="margin-top:6px">
           ${cleanHidden.map(it => `<div class="tagmgr-row"><span style="flex:1;font-size:13px">${s.cleanMode !== false ? '••••••••••' : escapeHTML(it.title)}</span><button class="btn btn-soft btn-sm" type="button" data-unflag="${escapeHTML(it.id)}">Show</button></div>`).join('') || '<p class="you-meta">none flagged</p>'}
+        </div>
+      </section>
+
+      <section class="panel" id="enrichPanel">
+        <h2>Enrichment setup</h2>
+        <p>One question at a time, metric by metric, with a line on what each score means. Leave a field empty when a title never attempted it (comedy in a grim drama); <strong>c</strong> marks a conflicted score. Answers save as you go.</p>
+        <p class="you-meta" style="margin-top:8px">${es.done} of ${es.items} titles fully enriched · ${es.metricsDone} of ${es.metricsTotal} answers</p>
+        <div class="panel-actions">
+          <button class="btn btn-soft" id="openEnrich" type="button">${es.items && es.done === es.items ? 'Review enrichment' : es.done ? 'Continue enrichment' : 'Set up enrichment'}</button>
         </div>
       </section>
 
@@ -230,6 +241,7 @@ export function renderSettings() {
 }
 
 export function bindSettings(root, { toast, rerender }) {
+  root.querySelector('#openEnrich')?.addEventListener('click', () => { location.hash = '#/enrich'; });
   const s = getState();
 
   root.querySelector('#exportBackup').addEventListener('click', () => {

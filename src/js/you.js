@@ -29,7 +29,7 @@ const panel = (title, body, { span = false, lede = '' } = {}) => `
   </section>`;
 
 const emptyNote = (text) => `<p class="you-empty">${text}</p>`;
-const NO_SCORES = 'Nothing scored yet — give a few titles scores in Rate and this fills in.';
+const NO_SCORES = 'Nothing scored yet — open a few titles and score them, and this fills in.';
 
 function eraPanel(d) {
   if (!d.totals.rated) return panel('Eras — taste drift', emptyNote(NO_SCORES), { span: true });

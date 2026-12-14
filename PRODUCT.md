@@ -20,11 +20,11 @@ A local, one-file, single-user scoring instrument — not a social catalog. The 
 
 ## Operating Context
 
-Solo use at a personal machine, in short sessions: browse the wall, open a title, score it in Rate or details, tag it, check the You view. Keyboard-driven (`/` search, `1`–`4` views, `a` add, `Esc`, arrow travel, Enter to commit). Posters/metadata come from TMDB; everything else is the owner's, stored in one JSON file on this machine (`data/tierlist.json`), served by a local Python stdlib server that exits when the tab closes. **End state (owner-confirmed at init, 2026-12-13): the app will eventually be published to a public GitHub repository once it is good enough — deliberately not yet; until then it stays local.**
+Solo use at a personal machine, in short sessions: browse the wall, open a title, score it in details or the enrichment setup, tag it, check the You view. Keyboard-driven (`/` search, `1`–`3` views, `a` add, `Esc`, arrow travel, Enter to commit). Posters/metadata come from TMDB; everything else is the owner's, stored in one JSON file on this machine (`data/tierlist.json`), served by a local Python stdlib server that exits when the tab closes. **End state (owner-confirmed at init, 2026-12-13): the app will eventually be published to a public GitHub repository once it is good enough — deliberately not yet; until then it stays local.**
 
 ## Capabilities and Constraints
 
-- Poster wall first; artwork is the primary content. Views: Wall, Rate, You (insights), Settings.
+- Poster wall first; artwork is the primary content. Views: Wall, You (insights), Settings; the one-time enrichment setup lives off-nav (#/enrich).
 - Per-episode tracking inside series (watched, own scores, notes) — separate from the show's Overall; eager cached enrichment (episode guides, ids) on launch/add.
 - Opt-in integrations, pull-only: MDBList sync behind a per-title checklist, AniList anime scores, Stremio watch links. Platform scores are detached reference data, contrasted in You ("soft spots"), never mixed into Overall.
 - Scoring pillars and foggy/forgot firewall are invariants: memory-lane titles never get an Overall, tier, or average.

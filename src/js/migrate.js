@@ -160,9 +160,29 @@ const ITEM_DEFAULTS = () => ({
   mdblistRating: null, mdblistState: '', mdblistSyncedAt: '', mdblistRatingsAt: '',
   externalRatings: {}, trailerYoutube: '', runtimeMinutes: null,
   logoUrl: '', logoCheckedAt: '', anilist: null, tmdbVote: null,
+  // Enrichment setup progress: metrics the owner has answered (or skipped
+  // as not attempted). Independent of the score value.
+  enrich: { reviewed: {}, doneAt: '' },
 });
 
 const STATUS_FIX = { pending: 'planning' };
+
+// Enrichment progress is a set of reviewed metric ids plus a completion
+// stamp. Unknown ids are kept (a metric may be renamed/removed later), junk
+// is dropped, and a missing record is simply "not started".
+function cleanEnrich(raw) {
+  const out = { reviewed: {}, doneAt: '' };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  if (raw.reviewed && typeof raw.reviewed === 'object' && !Array.isArray(raw.reviewed)) {
+    for (const [id, on] of Object.entries(raw.reviewed)) {
+      if (!on) continue;
+      const key = String(id).trim().slice(0, 60);
+      if (key) out.reviewed[key] = true;
+    }
+  }
+  if (typeof raw.doneAt === 'string') out.doneAt = raw.doneAt.slice(0, 30);
+  return out;
+}
 
 // Clean-view heuristic for NEW imports (stored hideInClean always wins):
 // sexual/ecchi keywords in the title, synopsis, or the owner's own words.
@@ -265,6 +285,7 @@ export function normalizeItem(raw) {
   it.runtimeMinutes = Number.isFinite(+it.runtimeMinutes) && +it.runtimeMinutes > 0 ? Math.trunc(+it.runtimeMinutes) : null;
   it.logoUrl = typeof it.logoUrl === 'string' ? it.logoUrl.slice(0, 600) : '';
   it.logoCheckedAt = typeof it.logoCheckedAt === 'string' ? it.logoCheckedAt.slice(0, 40) : '';
+  it.enrich = cleanEnrich(it.enrich);
   delete it.cast; // people credits removed entirely (owner call) — display + fetch gone
   it.tmdbVote = Number.isFinite(+it.tmdbVote) && it.tmdbVote !== null && it.tmdbVote !== '' && it.tmdbVote !== undefined ? +it.tmdbVote : null;
   if (it.anilist && typeof it.anilist === 'object') {
