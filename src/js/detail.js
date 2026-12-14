@@ -11,7 +11,7 @@ import {
   episodeList, episodeProgress, nextUnwatched,
   setEpisodeWatched, setEpisodeRating, setEpisodeNote,
   episodeCode, averageEpisodeRating, epKey,
-  displaySeasons, episodesByDisplaySeason, episodeGrid, epDisplaySeason, bandForScore,
+  displaySeasons, regularSeasons, episodesByDisplaySeason, episodeGrid, epDisplaySeason, bandForScore,
   defaultSeason, isPartiallyWatched, seasonSummaries,
 } from './episodes.js';
 import { fetchAndApplyTvdbSplit } from './tvdb.js';
@@ -255,7 +255,7 @@ function detailHTML(item, s) {
         ${item.overview ? `<div class="detail-overviewwrap"><button type="button" class="detail-overviewbtn" id="detailOverviewBtn" aria-expanded="false" aria-controls="detailOverview">More</button><p class="detail-overview" id="detailOverview">${escapeHTML(item.overview)}</p></div>` : ''}
         <div class="detail-runtime">${[
           item.runtimeMinutes ? `${item.runtimeMinutes} min` : '',
-          displaySeasons(item).length ? `${displaySeasons(item).length} season${displaySeasons(item).length === 1 ? '' : 's'} · ${displaySeasons(item).reduce((a, x) => a + (+x.episodeCount || 0), 0)} episodes` : '',
+          regularSeasons(item).length ? `${regularSeasons(item).length} season${regularSeasons(item).length === 1 ? '' : 's'} · ${regularSeasons(item).reduce((a, x) => a + (+x.episodeCount || 0), 0)} episodes` : '',
           item.nextEpisode ? `Next ${episodeCode(item.nextEpisode)}${item.nextEpisode.airDate ? ` · ${escapeHTML(item.nextEpisode.airDate)}` : ''}` : '',
         ].filter(Boolean).join(' · ')}</div>
         <div class="detail-links">${externalLinks(item).map(l => `<a class="detail-link" href="${escapeHTML(l.href)}" target="_blank" rel="noopener">${escapeHTML(l.label)} ↗</a>`).join('')}</div>

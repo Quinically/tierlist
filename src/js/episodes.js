@@ -123,6 +123,15 @@ export function displaySeasons(item) {
   return knownSeasons(item).map(n => ({ number: n, name: n === 0 ? 'Specials' : `Season ${n}`, episodeCount: seasonEpisodeTotal(item, n) }));
 }
 
+// Regular seasons drive counts and completion; Specials (season 0) are extras
+// you can still open and rate. A show that only has specials keeps them so
+// nothing ever goes blank.
+export function regularSeasons(item) {
+  const seasons = displaySeasons(item);
+  const regular = seasons.filter(s => +s.number >= 1);
+  return regular.length ? regular : seasons;
+}
+
 // SeriesGraph-style matrix data (clean grid): display seasons as columns,
 // episode rows, your score per cell, per-season average of YOUR ratings.
 // Which colour band a score falls in (bands sorted desc by min; the
@@ -181,8 +190,10 @@ export function backfillCompletedWatched(item) {
 }
 
 export function episodeProgress(item) {
-  const eps = episodeList(item);
-  const seasonsTotal = (item?.seasons || []).reduce((a, s) => a + (Number.isFinite(+s.episodeCount) ? +s.episodeCount : 0), 0);
+  const seasons = regularSeasons(item);
+  const regularOnly = seasons.some(s => +s.number >= 1);
+  const eps = regularOnly ? episodeList(item).filter(e => epDisplaySeason(e) >= 1) : episodeList(item);
+  const seasonsTotal = seasons.reduce((a, s) => a + (Number.isFinite(+s.episodeCount) ? +s.episodeCount : 0), 0);
   const known = Math.max(seasonsTotal, eps.length);
   const watched = eps.filter(e => e.watched).length;
   const rated = eps.filter(e => typeof e.rating === 'number').length;

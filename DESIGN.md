@@ -2,9 +2,9 @@
 name: tierlist
 description: A local poster wall for a personal watchlist — near-black cocoon, artwork provides all color.
 colors:
-  accent: "#C9B48A"
-  accent-deep: "#A78F5F"
-  accent-ink: "#171208"
+  accent: "#D08A7C"
+  accent-deep: "#B4685A"
+  accent-ink: "#17100E"
   bg: "#121212"
   surface: "#181818"
   surface-2: "#1F1F1F"
@@ -12,13 +12,13 @@ colors:
   ink: "#FFFFFF"
   ink-soft: "#B3B3B3"
   ink-mute: "#A7A7A7"
-  ok: "#C9B48A"
+  ok: "#9DB380"
   warn: "#FFA42B"
   err: "#F3727F"
   paper-bg: "#F6F6F6"
   paper-surface: "#FFFFFF"
   paper-ink: "#111111"
-  paper-accent: "#8A6D3B"
+  paper-accent: "#B4685A"
 typography:
   display:
     fontFamily: "Inter, system-ui, sans-serif"
@@ -93,15 +93,15 @@ Headlines are plain functional titles (Library, Rate, Your stats, Settings) in a
 - Near-black surface ladder (#121212 → #181818 → #1F1F1F → #252525), hairline borders, no visible panel chrome competing with art.
 - One grotesk (Inter) at weights 400/600/700; JetBrains Mono reserved for data and meta.
 - Pill geometry for every interactive control; posters at 12px radius with heavy soft shadows.
-- Brass accent (#C9B48A) is functional only: focus rings, selection, progress, Overall column, queue badges.
+- Terracotta accent (#D08A7C) is functional only: focus rings, selection, progress, Overall column, queue badges.
 - Primary buttons are inverted (white pill, black text) in both themes.
 
 ## Colors
 
-Achromatic near-black ladder; the single chromatic accent is muted brass. Light theme is a paper inversion with a deepened green for contrast.
+Achromatic near-black ladder; the single chromatic accent is muted terracotta. Light theme is a paper inversion with a deepened green for contrast.
 
 ### Primary
-- **Muted Brass** (#C9B48A): focus rings, text selection, progress bars, Rate Overall column, podium scores, Up-next priority badges. Never backgrounds, never decoration.
+- **Terracotta** (#D08A7C): focus rings, text selection, progress bars, Rate Overall column, podium scores, Up-next priority badges. Never backgrounds, never decoration.
 
 ### Neutral
 - **Cocoon Black** (#121212): app background (dark).
@@ -111,13 +111,13 @@ Achromatic near-black ladder; the single chromatic accent is muted brass. Light 
 - **Pure Ink** (#FFFFFF): primary text on dark.
 - **Silver** (#B3B3B3): secondary text, inactive nav.
 - **Muted Gray** (#A7A7A7): meta labels and counts (≥4.5:1 on surfaces).
-- **Paper** (#F6F6F6 / #FFFFFF, ink #111111, accent #8A6D3B): light-theme equivalents.
+- **Paper** (#F6F6F6 / #FFFFFF, ink #111111, accent #B4685A): light-theme equivalents.
 
 ### Semantic
 - **Negative Red** (#F3727F), **Warning Orange** (#FFA42B): errors, conflicted cells, destructive isolation — always paired with text labels.
 
 ### Named Rules
-**The One Accent Rule.** Brass appears only where it means something: focus, selection, progress, your key numbers. If everything is brass, nothing is.
+**The One Accent Rule.** Terracotta appears only where it means something: focus, selection, progress, your key numbers. If everything is terracotta, nothing is.
 
 ## Typography
 
@@ -163,7 +163,7 @@ Pill geometry for every interactive control (999px buttons, chips, selects, nav 
 - **Shape:** full pill (999px), uppercase 12px label with 0.08em tracking, weight 600.
 - **Primary:** inverted — ink ground, bg-colored text (white pill on dark, black pill on light). One per region.
 - **Secondary:** raised surface with hairline border; hover fills surface-3.
-- **Focus:** 2px brass outline (`:focus-visible`), never removed.
+- **Focus:** 2px terracotta outline (`:focus-visible`), never removed.
 
 ### Chips
 - **Style:** transparent ground, hairline border, silver text, pill shape.
@@ -192,7 +192,7 @@ Foggy/Forgot titles never show an Overall anywhere (wall, detail reads “memory
 
 ### Do:
 - **Do** let posters be the only saturated objects; keep chrome near-black, flat, and quiet.
-- **Do** reserve brass for focus, selection, progress, and key numbers only.
+- **Do** reserve terracotta for focus, selection, progress, and key numbers only.
 - **Do** show counts and averages with their n — small samples are labeled, never smoothed.
 - **Do** keep score inputs borderless until hover/focus; blank must look calm, not broken.
 - **Do** preserve keyboard flows: `/` search, `1`–`4` views, arrows across posters, `←/→` detail travel, `↑/↓` metric hops, Enter commit/next.

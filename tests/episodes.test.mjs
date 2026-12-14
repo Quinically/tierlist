@@ -4,8 +4,31 @@ import {
   epKey, parseEpKey, setEpisodeWatched, setEpisodeRating, setEpisodeNote,
   mergeEpisodeMeta, episodeList, episodeProgress, nextUnwatched,
   seasonSummaries, averageEpisodeRating, cleanEpisodes, cleanSeasons, episodeCode,
-  backfillCompletedWatched, defaultSeason, isPartiallyWatched,
+  backfillCompletedWatched, defaultSeason, isPartiallyWatched, displaySeasons, regularSeasons,
 } from '../src/js/episodes.js';
+
+test('Specials never count as a season or toward completion', () => {
+  const item = {
+    seasons: [
+      { number: 0, name: 'Specials', episodeCount: 2 },
+      { number: 1, name: 'Season 1', episodeCount: 4 },
+    ],
+    episodes: {},
+  };
+  mergeEpisodeMeta(item, [
+    { season: 0, number: 1 }, { season: 0, number: 2 },
+    ...[1, 2, 3, 4].map(n => ({ season: 1, number: n })),
+  ]);
+  assert.deepEqual(displaySeasons(item).map(s => s.number), [0, 1]); // picker still offers Specials
+  assert.deepEqual(regularSeasons(item).map(s => s.number), [1]);
+  assert.equal(episodeProgress(item).known, 4);
+  for (const n of [1, 2, 3, 4]) setEpisodeWatched(item, 1, n, true);
+  // all regular episodes watched, no specials watched -> complete, not 4/6
+  assert.deepEqual({ watched: episodeProgress(item).watched, known: episodeProgress(item).known, pct: episodeProgress(item).pct }, { watched: 4, known: 4, pct: 100 });
+  // a show with only specials still shows them instead of going blank
+  const onlySpecial = { seasons: [{ number: 0, name: 'Specials', episodeCount: 1 }], episodes: {} };
+  assert.deepEqual(regularSeasons(onlySpecial).map(s => s.number), [0]);
+});
 
 test('watched/rating/note round-trip, blank clears, c is conflicted', () => {
   const item = { episodes: {} };

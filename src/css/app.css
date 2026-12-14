@@ -927,7 +927,7 @@ body.lock-scroll { overflow: hidden; }
   --bg: #121212; --surface: #181818; --surface-2: #1f1f1f; --surface-3: #252525;
   --line: rgba(255, 255, 255, 0.08); --line-strong: rgba(255, 255, 255, 0.16);
   --ink: #ffffff; --ink-soft: #b3b3b3; --ink-mute: #a7a7a7;
-  --accent: #c9b48a; --accent-deep: #a78f5f; --accent-ink: #171208;
+  --accent: #d08a7c; --accent-deep: #b4685a; --accent-ink: #17100e;
   --ok: #9db380; --warn: #ffa42b; --err: #f3727f;
   --radius: 12px; --radius-sm: 8px;
   --font-display: "Inter", system-ui, sans-serif;
@@ -939,7 +939,7 @@ body.lock-scroll { overflow: hidden; }
   --bg: #f6f6f6; --surface: #ffffff; --surface-2: #efefef; --surface-3: #e3e3e3;
   --line: rgba(0, 0, 0, 0.09); --line-strong: rgba(0, 0, 0, 0.2);
   --ink: #111111; --ink-soft: #555555; --ink-mute: #6f6f6f;
-  --accent: #8a6d3b; --accent-deep: #75592c; --accent-ink: #ffffff;
+  --accent: #b4685a; --accent-deep: #9a5248; --accent-ink: #fdf9f4;
   --shadow: 0 24px 64px rgba(0, 0, 0, 0.22);
   color-scheme: light;
 }
