@@ -25,12 +25,12 @@ export function renderRate() {
       <tr>
         <th rowspan="2" style="text-align:left">Title</th>
         <th class="pillar-head" colspan="${craftM.length}">Craft · ${Math.round(shares.craft * 100)}</th>
-        ${loveM ? '<th class="pillar-head love">Love · ${Math.round(shares.love * 100)}</th>' : ''}
-        ${meanM ? '<th class="pillar-head meaning">Meaning · ${Math.round(shares.meaning * 100)}</th>' : ''}
+        ${loveM ? `<th class="pillar-head love">Love · ${Math.round(shares.love * 100)}</th>` : ''}
+        ${meanM ? `<th class="pillar-head meaning">Meaning · ${Math.round(shares.meaning * 100)}</th>` : ''}
         <th rowspan="2">Overall</th>
       </tr>
       <tr>
-        ${metrics.map(m => `<th title="${escapeHTML(m.name)} — weight ×${m.weight}">${escapeHTML(shortName(m.name))}<span class="wt">×${m.weight}</span></th>`).join('')}
+        ${metrics.map(m => `<th data-metric="${escapeHTML(m.id)}" title="${escapeHTML(m.name)} — weight ×${m.weight}">${escapeHTML(shortName(m.name))}<span class="wt">×${m.weight}</span></th>`).join('')}
       </tr>
     </thead>`;
 
@@ -112,8 +112,8 @@ export function bindRate(root, { onOpen }) {
         cell.textContent = ov === null ? '—' : ov.toFixed(1);
       }
     });
-    root.querySelectorAll('thead th[title]').forEach((th, i) => {
-      const m = s.metrics[i];
+    root.querySelectorAll('thead th[data-metric]').forEach((th) => {
+      const m = s.metrics.find(x => x.id === th.dataset.metric);
       const wt = th.querySelector('.wt');
       if (wt && m) { wt.textContent = '×' + m.weight; th.title = `${m.name} — weight ×${m.weight}`; }
     });

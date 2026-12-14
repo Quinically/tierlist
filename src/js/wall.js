@@ -233,7 +233,16 @@ export function renderWall() {
     </section>` : ''}
     ${visible.length
       ? groupedHTML(visible, s)
-      : `<p class="hidden-count" style="margin-top:40px">Nothing matches “${escapeHTML(view.query || (view.tag !== 'all' ? 'that tag' : '') || (view.status !== 'all' ? view.status : '') || view.type)}”. <button type="button" data-clear-filters>Clear filters</button></p>`}
+      : items.length === 0
+        ? `<div class="wall-empty">
+            <p class="wall-empty-title">Your library is empty.</p>
+            <p class="hidden-count">Add a title from TMDB, or restore a backup you exported earlier.</p>
+            <div class="wall-empty-actions">
+              <button type="button" class="btn btn-primary" data-empty-add>+ Add your first title</button>
+              <a class="btn btn-soft" href="#/settings">Restore a backup</a>
+            </div>
+          </div>`
+        : `<p class="hidden-count" style="margin-top:40px">Nothing matches “${escapeHTML(view.query || (view.tag !== 'all' ? 'that tag' : '') || (view.status !== 'all' ? view.status : '') || view.type)}”. <button type="button" data-clear-filters>Clear filters</button></p>`}
   `;
 }
 
@@ -295,6 +304,7 @@ export function bindWall(root, { onOpen }) {
     root.querySelector('#bulkClear')?.addEventListener('click', () => { view.selected.clear(); refresh(); });
     root.querySelector('#tagModeDone')?.addEventListener('click', () => { view.tagMode = false; view.selected.clear(); refresh(); });
   }
+  root.querySelector('[data-empty-add]')?.addEventListener('click', () => document.getElementById('addTitleBtn')?.click());
   root.querySelectorAll('[data-clear-filters]').forEach(b => b.addEventListener('click', () => {
     view.type = 'all'; view.status = 'all'; view.query = ''; view.tag = 'all'; view.era = 'all'; view.group = 'none';
     const s = document.getElementById('searchInput'); if (s) s.value = '';

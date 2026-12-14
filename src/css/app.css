@@ -134,6 +134,9 @@ button { font: inherit; color: inherit; }
 /* ---------- poster wall ---------- */
 .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 18px 14px; }
 @media (min-width: 900px) { .wall { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); } }
+.wall-empty { margin-top: 56px; text-align: center; border: 1px dashed var(--line-strong); border-radius: var(--radius); padding: 44px 24px; }
+.wall-empty-title { font-family: var(--font-display); font-size: 24px; margin: 0 0 8px; color: var(--ink); }
+.wall-empty-actions { display: flex; gap: 10px; justify-content: center; margin-top: 20px; flex-wrap: wrap; }
 .card { background: none; border: none; padding: 0; text-align: left; cursor: pointer; }
 .card-poster {
   position: relative; display: block; aspect-ratio: 3 / 4; border-radius: 16px; overflow: hidden;
@@ -195,7 +198,7 @@ button { font: inherit; color: inherit; }
 .card-sub { display: block; font-family: var(--font-mono); font-size: 10px; color: var(--ink-mute); margin-top: 3px; }
 
 /* ---------- rate table ---------- */
-.rate-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.rate-wrap { overflow: auto; max-height: calc(100dvh - 225px); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .rate-table { border-collapse: collapse; width: 100%; min-width: 1360px; font-size: 12px; }
 .rate-table th, .rate-table td { border-bottom: 1px solid var(--line); padding: 5px 7px; text-align: center; }
 .rate-table thead th { font-family: var(--font-mono); font-weight: 400; font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-mute); padding: 10px 6px; position: sticky; top: 0; background: var(--surface); z-index: 1; border-bottom: 1px solid var(--line-strong); }

@@ -146,7 +146,7 @@ async function enterApp() {
   document.documentElement.dataset.theme = s.theme || 'dark';
   syncThemeIcons(document.documentElement.dataset.theme);
   renderMain();
-  // Eager backfill: posters, seasons + every episode guide, cast, trailer,
+  // Eager backfill: posters, seasons + every episode guide, trailer,
   // external ids and detached platform scores are pulled once and cached
   // in your data file, so later opens are instant. No toast, no modals.
   try {
@@ -224,6 +224,15 @@ document.getElementById('searchInput').addEventListener('input', (e) => {
   syncSearchClear();
   if (view() !== 'wall') location.hash = '#/wall';
   else renderMain();
+});
+// Escape in the search box: first clears the query, then leaves the field.
+document.getElementById('searchInput').addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  e.preventDefault();
+  e.stopPropagation();
+  const inp = e.currentTarget;
+  if (inp.value) { inp.value = ''; setQuery(''); syncSearchClear(); renderMain(); }
+  else inp.blur();
 });
 const syncSearchClear = () => {
   const btn = document.getElementById('searchClear');

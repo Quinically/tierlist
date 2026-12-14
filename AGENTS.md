@@ -49,7 +49,7 @@ Eras: `item.era` links to `store.phases[].code` (P-1…P3).
 
 ## Known gaps / good next steps
 
-- Next-up queue and Ranks generation (auto S–F from Overall) were in the old app, not ported yet — port into `queue.js` / `ranks.js`, registered in `app.js` routes + `#main`.
+- Ranks generation (auto S–F from Overall) was in the old app, not ported yet — would go in `ranks.js`, registered in `app.js` routes + `#main`. (The next-up queue already lives on the wall: the “Up next” section in `wall.js`.)
 - The compare-with-friends idea: designed for a `compare.js` that ingests a friend's exported `tierlist.json` and diffs Overalled titles side by side. Needs the export shape (already compatible) — no accounts needed, just files.
 - AI taste digest: `exportDoc()` + a template that squeezes titles/scores/reviews into a prompt for the AI of the user's choice. No in-app AI key required for v1 of that.
 - Tests: add migration round-trip for a real `data/tierlist.json` copy before any schema change ships.

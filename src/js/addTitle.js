@@ -79,8 +79,15 @@ async function searchAndPaint(q, toast, onAdded) {
   }
 }
 
+let adding = false;
 async function addOne(kind, tmdbId, toast, onAdded) {
+  // One add at a time: two fast clicks would both pass the dupe check
+  // before either lands the title in the library.
+  if (adding) return;
+  adding = true;
   const s = getState();
+  const buttons = [...$results().querySelectorAll('.add-result')];
+  buttons.forEach(b => { b.disabled = true; });
   try {
     const full = await fetchTmdbById(tmdbId, kind, s);
     if (!full) return toast('Couldn’t fetch that title.');
@@ -128,6 +135,11 @@ async function addOne(kind, tmdbId, toast, onAdded) {
     onAdded(item.id);
   } catch (e) {
     toast('Couldn’t add that — ' + e.message);
+  } finally {
+    adding = false;
+    // The modal is gone on success; on failure re-enable the list
+    // (dupes stay disabled).
+    buttons.forEach(b => { b.disabled = b.classList.contains('is-dupe'); });
   }
 }
 
