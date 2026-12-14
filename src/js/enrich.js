@@ -199,14 +199,23 @@ function startFlow(review) {
   return true;
 }
 
-// "Haven't watched it": jump past this title's questions without marking
-// anything reviewed (it stays in the queue for later) and land on the
-// writing screen so there is still something to do with it.
+// "Haven't watched it": that is a real answer, not a deferral. Record every
+// open question for this title as reviewed (values untouched) so it counts as
+// complete and the queue moves on; the writing screen follows for what you
+// know. Review enrichment can ask again once you have watched it.
 function skipTitle() {
   if (!flow || flow.mode !== 'question') return false;
+  const s = getState();
   const itemId = flow.flat[flow.index]?.itemId;
+  const item = findItem(s, itemId);
   let i = flow.index;
   while (i < flow.flat.length && flow.flat[i].itemId === itemId) i++;
+  if (item) {
+    for (const m of pendingMetrics(item, s.metrics)) markMetricReviewed(item, m.id);
+    const e = ensureEnrich(item);
+    e.doneAt = isItemEnriched(item, s.metrics) ? (e.doneAt || new Date().toISOString()) : '';
+    saveSoon();
+  }
   flow.index = i;
   flow.mode = 'itemDone';
   flow.skipped = true;
@@ -511,7 +520,7 @@ function renderQuestion(s) {
             </div>
           </div>
           <p class="enrich-keys">Enter continue · \u2190 back · Esc leave
-            <button class="btn-link enrich-skip-title" type="button" id="enrichSkipTitle">Haven\u2019t watched it? Skip to writing \u2192</button>
+            <button class="btn-link enrich-skip-title" type="button" id="enrichSkipTitle">Haven\u2019t watched it? Record it \u2192</button>
           </p>
         </form>
       </section>
@@ -563,10 +572,10 @@ function renderItemDone(s) {
       ${progressTopHTML(s)}
       ${titleRowHTML(item, '')}
       <section class="panel enrich-card enrich-done-card">
-        <p class="enrich-metric-label">${skipped ? 'Skipped for now' : 'Title complete'}</p>
-        <h1 class="enrich-done-title">${skipped ? 'Not watched yet' : `${CHECK_SVG} Fully enriched`}</h1>
+        <p class="enrich-metric-label">${skipped ? 'Not watched' : 'Title complete'}</p>
+        <h1 class="enrich-done-title">${skipped ? 'Recorded \u00b7 not watched' : `${CHECK_SVG} Fully enriched`}</h1>
         ${skipped
-          ? `<p class="enrich-done-note">No questions were marked, so this title stays in the queue for later. Write down what you know now, then move on.</p>`
+          ? `<p class="enrich-done-note">Every open question is marked reviewed, so this title is complete for now and won\u2019t be asked again. Write down what you know below; reopen it from Review enrichment once you\u2019ve watched it.</p>`
           : ov === null
             ? `<p class="enrich-done-note">No numeric scores on this one — blanks and <strong>c</strong> never count toward an Overall, and that\u2019s a complete answer.</p>`
             : `<p class="enrich-overall-row"><span class="enrich-overall-label">Overall</span><span class="enrich-overall-num">${ov.toFixed(1)}</span></p>`}
