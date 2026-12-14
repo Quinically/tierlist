@@ -30,6 +30,27 @@ test('Specials never count as a season or toward completion', () => {
   assert.deepEqual(regularSeasons(onlySpecial).map(s => s.number), [0]);
 });
 
+test('nextUnwatched never points at Specials when regular episodes exist', () => {
+  const item = {
+    seasons: [
+      { number: 0, name: 'Specials', episodeCount: 2 },
+      { number: 1, name: 'Season 1', episodeCount: 3 },
+    ],
+    episodes: {},
+  };
+  mergeEpisodeMeta(item, [
+    { season: 0, number: 1 }, { season: 0, number: 2 },
+    ...[1, 2, 3].map(n => ({ season: 1, number: n })),
+  ]);
+  // nothing watched yet -> the first regular episode, not S00E01
+  assert.equal(episodeCode(nextUnwatched(item)), 'S01E01');
+  setEpisodeWatched(item, 1, 1, true);
+  setEpisodeWatched(item, 1, 2, true);
+  setEpisodeWatched(item, 1, 3, true);
+  // regular run finished, specials untouched -> nothing left to do
+  assert.equal(nextUnwatched(item), null);
+});
+
 test('watched/rating/note round-trip, blank clears, c is conflicted', () => {
   const item = { episodes: {} };
   setEpisodeWatched(item, 1, 4, true, '2026-12-01');

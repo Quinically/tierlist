@@ -240,14 +240,22 @@ export function defaultSeason(item) {
 // First unwatched episode we actually know about, in display (TVDB-split
 // when applied, else TMDB) order. Falls back to a stored pointer (MDBList).
 export function nextUnwatched(item) {
-  for (const ep of displaySorted(item)) {
-    if (!ep.watched && +ep.season >= 0 && +ep.number > 0) return ep;
+  const eps = displaySorted(item);
+  // Specials are extras: when regular seasons exist they never count as
+  // "next" (or as something left to finish).
+  const regularOnly = eps.some(ep => epDisplaySeason(ep) >= 1);
+  for (const ep of eps) {
+    if (regularOnly && epDisplaySeason(ep) < 1) continue;
+    if (!ep.watched && epDisplaySeason(ep) >= 0 && +ep.number > 0) return ep;
   }
   const nx = item?.nextEpisode;
-  if (nx && Number.isFinite(+nx.season) && Number.isFinite(+nx.number)) return { season: +nx.season, number: +nx.number, title: nx.title || '', airDate: nx.airDate || '' };
+  if (nx && Number.isFinite(+nx.season) && Number.isFinite(+nx.number) && !(regularOnly && +nx.season < 1)) {
+    return { season: +nx.season, number: +nx.number, title: nx.title || '', airDate: nx.airDate || '' };
+  }
   // Known season lengths but no per-episode entries: first gap after watched run.
   const watchedKeys = new Set(episodeList(item).filter(e => e.watched).map(e => epKey(e.season, e.number)));
   for (const s of [...(item?.seasons || [])].sort((a, b) => (+a.number) - (+b.number))) {
+    if (regularOnly && +s.number < 1) continue;
     const total = +s.episodeCount || 0;
     for (let n = 1; n <= total; n++) if (!watchedKeys.has(epKey(s.number, n))) return { season: +s.number, number: n, title: '', airDate: '' };
   }
