@@ -174,20 +174,24 @@ const includeAllTitles = () => { try { return localStorage.getItem(SCOPE_KEY) ==
 const setIncludeAllTitles = (on) => { try { localStorage.setItem(SCOPE_KEY, on ? '1' : '0'); } catch { /* private mode */ } };
 const inScope = (item) => enrichable(item) && (includeAllTitles() || item.status !== 'planning');
 
-function startFlow(review) {
+function startFlow(review, fromId = null) {
   const s = getState();
   const metrics = s.metrics || [];
   if (!metrics.length) return false;
   let segment;
   if (review) {
     segment = (s.library || []).filter(enrichable);
+    if (fromId) {
+      const at = segment.findIndex(i => i.id === fromId);
+      if (at > 0) segment = segment.slice(at);
+    }
   } else {
-    // Queue in library order, starting at the first pending title.
-    const eligible = (s.library || []).filter(inScope);
-    const first = eligible.find(i => !isItemEnriched(i, metrics));
-    if (!first) return false;
-    const from = eligible.findIndex(i => i.id === first.id);
-    segment = eligible.slice(Math.max(0, from)).filter(i => !isItemEnriched(i, metrics));
+    // Queue in library order, starting at the chosen title (or the first
+    // pending one). Titles before it wait; nothing wraps around.
+    const pending = (s.library || []).filter(i => inScope(i) && !isItemEnriched(i, metrics));
+    if (!pending.length) return false;
+    const from = fromId ? pending.findIndex(i => i.id === fromId) : 0;
+    segment = pending.slice(Math.max(0, from));
   }
   const flat = [];
   for (const item of segment) {
@@ -422,7 +426,8 @@ function renderEntry(s) {
   } else {
     const includeAll = includeAllTitles();
     const planned = (s.library || []).filter(i => enrichable(i) && i.status === 'planning').length;
-    const scopeLeft = (s.library || []).filter(i => inScope(i) && !isItemEnriched(i, s.metrics)).length;
+    const pendingList = (s.library || []).filter(i => inScope(i) && !isItemEnriched(i, s.metrics));
+    const scopeLeft = pendingList.length;
     const label = st.done === 0
       ? 'Start enriching'
       : `Continue · ${scopeLeft} left`;
@@ -432,6 +437,9 @@ function renderEntry(s) {
         <p><strong>${st.done} of ${st.items} titles</strong> fully enriched · ${st.remaining} to go · ${st.metricsDone} of ${st.metricsTotal} questions answered.</p>
         ${meterHTML(st.done, st.items, 'Titles fully enriched')}
         ${planned ? `<label class="enrich-scope"><input type="checkbox" id="enrichIncludeAll" ${includeAll ? 'checked' : ''}/> <span>Include ${planned} planned ${planned === 1 ? 'title' : 'titles'} you haven\u2019t watched yet</span></label>` : ''}
+        ${pendingList.length > 1 ? `<label class="enrich-startat"><span>Start from</span>
+          <select class="select" id="enrichStartAt">${pendingList.map((i, idx) => `<option value="${escapeHTML(i.id)}" ${idx === 0 ? 'selected' : ''}>${escapeHTML(i.title)}${i.year ? ` \u00b7 ${escapeHTML(String(i.year))}` : ''}</option>`).join('')}</select>
+        </label>` : ''}
         <div class="panel-actions">
           <button class="btn btn-primary" type="button" id="enrichStart" ${hasMetrics ? '' : 'disabled'}>${escapeHTML(label)}</button>
           <button class="btn btn-soft" type="button" id="enrichAddMore">Add more titles</button>
@@ -638,7 +646,8 @@ export function bindEnrich(root, { toast, rerender } = {}) {
   root.querySelector('#enrichAdd')?.addEventListener('click', () => openAddTitle());
   root.querySelector('#enrichAddMore')?.addEventListener('click', () => openAddTitle());
   root.querySelector('#enrichStart')?.addEventListener('click', () => {
-    if (startFlow(false)) done();
+    const from = root.querySelector('#enrichStartAt')?.value || null;
+    if (startFlow(false, from)) done();
     else toast?.('Nothing left to ask about in that scope.');
   });
   root.querySelector('#enrichIncludeAll')?.addEventListener('change', (e) => {
