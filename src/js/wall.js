@@ -89,7 +89,7 @@ function cardHTML(item, index) {
       ? `<span class="badge ribbon ${status}">${escapeHTML(statusLabel(status))}</span>` : '';
   const isSel = view.tagMode && view.selected.has(item.id);
   return `
-    <button class="card${isSel ? ' selected' : ''}" data-id="${escapeHTML(item.id)}" style="--index:${index}" aria-label="${escapeHTML(item.title)}" title="${escapeHTML(tooltip)}" ${view.tagMode ? `aria-pressed="${isSel}"` : ''}>
+    <button class="card${isSel ? ' selected' : ''}" data-id="${escapeHTML(item.id)}" style="--index:${index}" aria-label="${escapeHTML(tagLabels.length ? `${item.title} — ${tagLabels.join(', ')}` : item.title)}" title="${escapeHTML(tooltip)}" ${view.tagMode ? `aria-pressed="${isSel}"` : ''}>
       <span class="card-poster">
         ${item.image
           ? `<img src="${escapeHTML(item.image)}" alt="Poster for ${escapeHTML(item.title)}" loading="lazy" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'card-fallback',textContent:${JSON.stringify(item.title)}}))">`
@@ -103,7 +103,7 @@ function cardHTML(item, index) {
           const label = item.progress || (epNext && epBadge.watched > 0 ? `${episodeCode(epNext)} next` : epBadge?.pct ? `${epBadge.pct}% watched` : '');
           return label ? `<span class="badge progress-note" title="${escapeHTML(label)}">${escapeHTML(label)}</span>` : '';
         })()}
-        ${tagObjs.length ? `<span class="poster-tags" tabindex="0" role="group" aria-label="Tags: ${escapeHTML(tagLabels.join(', '))}" title="${escapeHTML(tagLabels.join(' · '))}"><span class="poster-tag"><span class="poster-tag-dot" style="background:${escapeHTML(tagObjs[0].color || '#8A8A96')}"></span><span class="poster-tag-label">${escapeHTML(tagObjs[0].label)}</span>${tagObjs.length > 1 ? `<span class="poster-tag-more">+${tagObjs.length - 1}</span>` : ''}</span>${tagObjs.length > 1 ? `<span class="poster-tags-more">${tagObjs.slice(1).map(t => `<span class="poster-tag"><span class="poster-tag-dot" style="background:${escapeHTML(t.color || '#8A8A96')}"></span><span class="poster-tag-label">${escapeHTML(t.label)}</span></span>`).join('')}</span>` : ''}</span>` : ''}
+        ${tagObjs.length ? `<span class="poster-tags" title="${escapeHTML(tagLabels.join(' · '))}"><span class="poster-tag"><span class="poster-tag-dot" style="background:${escapeHTML(tagObjs[0].color || '#8A8A96')}"></span><span class="poster-tag-label">${escapeHTML(tagObjs[0].label)}</span>${tagObjs.length > 1 ? `<span class="poster-tag-more">+${tagObjs.length - 1}</span>` : ''}</span></span>` : ''}
       </span>
       ${s.showTitles !== false ? `<span class="card-name">${escapeHTML(item.title)}</span>` : ''}
       ${s.showMeta !== false ? `<span class="card-sub">${escapeHTML(item.year || '—')} · ${item.type === 'tv' ? 'series' : 'film'}</span>` : ''}
@@ -310,6 +310,9 @@ export function bindWall(root, { onOpen }) {
     const s = document.getElementById('searchInput'); if (s) s.value = '';
     refresh();
   }));
+  // The tag chip is display-only: swallow its clicks so it never opens the
+  // title (it used to bubble up to the card button).
+  root.querySelectorAll('.poster-tags').forEach(t => t.addEventListener('click', (e) => e.stopPropagation()));
   root.querySelectorAll('.card').forEach(card => card.addEventListener('click', (e) => {
     const q = e.target.closest?.('[data-quick]');
     if (q) {
