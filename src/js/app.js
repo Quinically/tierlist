@@ -275,6 +275,9 @@ document.addEventListener('keydown', (e) => {
   const modalOpen = !document.getElementById('detail')?.hidden || !document.getElementById('addModal')?.hidden;
   if (modalOpen) return;
   if (inField) return;
+  // The enrichment setup owns its own keys (Enter/←/Esc); a lost focus there
+  // must never jump views mid-answer.
+  if (view() === 'enrich') return;
   if (e.key === '/') { e.preventDefault(); document.getElementById('searchInput').focus(); }
   else if (e.key === 'a') { e.preventDefault(); openAddTitle(); }
   else if (e.key === '1') location.hash = '#/wall';

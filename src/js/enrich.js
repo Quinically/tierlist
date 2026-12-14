@@ -540,8 +540,8 @@ function renderItemDone(s) {
             <input id="enrichNote" type="text" maxlength="240" value="${escapeHTML(item.note || '')}" placeholder="The thing you\u2019d tell a friend in one breath" autocomplete="off" />
           </div>
           <div class="field">
-            <label for="enrichReview">Review</label>
-            <textarea id="enrichReview" rows="4" placeholder="What you thought, why it landed or didn\u2019t\u2026">${escapeHTML(item.review || '')}</textarea>
+            <label for="enrichReviewText">Review</label>
+            <textarea id="enrichReviewText" rows="4" placeholder="What you thought, why it landed or didn\u2019t\u2026">${escapeHTML(item.review || '')}</textarea>
           </div>
         </div>`;
 
@@ -623,7 +623,8 @@ export function bindEnrich(root, { toast, rerender } = {}) {
     if (startFlow(true)) done();
     else toast?.('No metrics to ask about yet.');
   };
-  root.querySelector('#enrichReview')?.addEventListener('click', startReview);
+  // Scope to the button: the writing step has its own review field.
+  root.querySelector('button#enrichReview')?.addEventListener('click', startReview);
   root.querySelector('#enrichReviewAgain')?.addEventListener('click', startReview);
   root.querySelector('#enrichLeave')?.addEventListener('click', () => { flow = null; });
 
@@ -735,7 +736,7 @@ export function bindEnrich(root, { toast, rerender } = {}) {
     });
     // Writing step: one-liner + review, saved on the item as you type.
     const noteEl = root.querySelector('#enrichNote');
-    const reviewEl = root.querySelector('#enrichReview');
+    const reviewEl = root.querySelector('#enrichReviewText');
     const saveWrites = () => {
       if (!item) return;
       if (noteEl) item.note = noteEl.value;
@@ -763,6 +764,9 @@ export function bindEnrich(root, { toast, rerender } = {}) {
       }
     });
     scrollToTop(root);
-    nextBtn?.focus({ preventScroll: true });
+    // Land in the writing box, not on Next: a stray Space/Enter while writing
+    // must never advance the wizard.
+    if (reviewEl) reviewEl.focus({ preventScroll: true });
+    else nextBtn?.focus({ preventScroll: true });
   }
 }
