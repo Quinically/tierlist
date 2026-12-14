@@ -1303,6 +1303,13 @@ body.lock-scroll { overflow: hidden; }
 .enrich-entry-note { margin-top: 12px; line-height: 1.55; }
 .enrich-finale-title { font-size: 18px; margin-bottom: 8px; }
 .enrich-finale .panel-actions { margin-top: 14px; }
+/* writing step on the title-complete / skipped screen */
+.enrich-write { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; display: grid; gap: 10px; }
+.enrich-write-head { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-mute); margin: 0; }
+.enrich-write-head span { margin-left: 6px; text-transform: none; letter-spacing: 0; font-family: var(--font-body); font-size: 11px; }
+.enrich-write .field textarea { min-height: 104px; }
+.enrich-keys { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.enrich-skip-title { margin-left: auto; font-size: 11px; }
 @media (max-width: 640px) {
   .enrich-card { padding: 22px 18px 18px; }
   .enrich-title-row { gap: 12px; }

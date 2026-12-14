@@ -187,7 +187,21 @@ function startFlow(review) {
     for (const m of asked) flat.push({ itemId: item.id, metricId: m.id });
   }
   if (!flat.length) return false;
-  flow = { review: !!review, flat, index: 0, mode: 'question' };
+  flow = { review: !!review, flat, index: 0, mode: 'question', skipped: false };
+  return true;
+}
+
+// "Haven't watched it": jump past this title's questions without marking
+// anything reviewed (it stays in the queue for later) and land on the
+// writing screen so there is still something to do with it.
+function skipTitle() {
+  if (!flow || flow.mode !== 'question') return false;
+  const itemId = flow.flat[flow.index]?.itemId;
+  let i = flow.index;
+  while (i < flow.flat.length && flow.flat[i].itemId === itemId) i++;
+  flow.index = i;
+  flow.mode = 'itemDone';
+  flow.skipped = true;
   return true;
 }
 
@@ -286,6 +300,7 @@ function goBack() {
   if (flow.mode === 'itemDone' && flow.index > 0) {
     flow.index -= 1;
     flow.mode = 'question';
+    flow.skipped = false;
     return true;
   }
   if (flow.mode === 'question' && flow.index > 0) {
@@ -297,6 +312,7 @@ function goBack() {
 
 function goNextFromDone() {
   if (!flow) return;
+  flow.skipped = false;
   flow.mode = flow.index >= flow.flat.length ? 'finale' : 'question';
 }
 
@@ -481,7 +497,9 @@ function renderQuestion(s) {
               <button class="btn btn-primary" type="submit" id="enrichContinue">${isLastOfItem ? 'Finish title' : 'Continue'}</button>
             </div>
           </div>
-          <p class="enrich-keys">Enter continue · \u2190 back · Esc leave</p>
+          <p class="enrich-keys">Enter continue · \u2190 back · Esc leave
+            <button class="btn-link enrich-skip-title" type="button" id="enrichSkipTitle">Haven\u2019t watched it? Skip to writing \u2192</button>
+          </p>
         </form>
       </section>
     </div>`;
@@ -497,33 +515,53 @@ function renderItemDone(s) {
   const done = completedEntry(s);
   if (!done) return renderEntry(s);
   const { item } = done;
+  const skipped = !!flow.skipped;
   const p = flowProgress(s);
   const ov = itemOverall(item, s.metrics, pillarShares(s));
   const hasNext = flow.index < flow.flat.length;
   const counts = flow.review
     ? `<strong>${p.done} of ${p.total}</strong> titles reviewed in this pass`
     : `<strong>${p.done} of ${p.total}</strong> titles fully enriched · ${Math.max(0, p.total - p.done)} left`;
-  const recap = (s.metrics || []).map(m => {
+  const recap = skipped ? '' : (s.metrics || []).map(m => {
     const v = scoreText(item, m.id);
     const label = v === '' ? '—' : v;
     const cls = v === 'c' ? ' is-conflicted' : '';
     return `<span class="enrich-recap-item${cls}">${escapeHTML(m.name)} <b>${escapeHTML(label)}</b></span>`;
   }).join('');
 
+  // The writing step: reachable after every title, and the landing spot when
+  // a title is skipped because it hasn't been watched. Lives on the item so
+  // the detail modal sees the same words.
+  const writeBox = `
+        <div class="enrich-write">
+          <p class="enrich-write-head">Write it down <span>optional · saves as you type</span></p>
+          <div class="field">
+            <label for="enrichNote">One-liner</label>
+            <input id="enrichNote" type="text" maxlength="240" value="${escapeHTML(item.note || '')}" placeholder="The thing you\u2019d tell a friend in one breath" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="enrichReview">Review</label>
+            <textarea id="enrichReview" rows="4" placeholder="What you thought, why it landed or didn\u2019t\u2026">${escapeHTML(item.review || '')}</textarea>
+          </div>
+        </div>`;
+
   return `
     <div class="settings-wrap enrich-wrap">
       ${progressTopHTML(s)}
       ${titleRowHTML(item, '')}
       <section class="panel enrich-card enrich-done-card">
-        <p class="enrich-metric-label">Title complete</p>
-        <h1 class="enrich-done-title">${CHECK_SVG} Fully enriched</h1>
-        ${ov === null
-          ? `<p class="enrich-done-note">No numeric scores on this one — blanks and <strong>c</strong> never count toward an Overall, and that\u2019s a complete answer.</p>`
-          : `<p class="enrich-overall-row"><span class="enrich-overall-label">Overall</span><span class="enrich-overall-num">${ov.toFixed(1)}</span></p>`}
+        <p class="enrich-metric-label">${skipped ? 'Skipped for now' : 'Title complete'}</p>
+        <h1 class="enrich-done-title">${skipped ? 'Not watched yet' : `${CHECK_SVG} Fully enriched`}</h1>
+        ${skipped
+          ? `<p class="enrich-done-note">No questions were marked, so this title stays in the queue for later. Write down what you know now, then move on.</p>`
+          : ov === null
+            ? `<p class="enrich-done-note">No numeric scores on this one — blanks and <strong>c</strong> never count toward an Overall, and that\u2019s a complete answer.</p>`
+            : `<p class="enrich-overall-row"><span class="enrich-overall-label">Overall</span><span class="enrich-overall-num">${ov.toFixed(1)}</span></p>`}
         <p class="enrich-done-counts">${counts}</p>
-        <div class="enrich-recap" aria-label="Your answers for ${escapeHTML(item.title || 'this title')}">${recap}</div>
+        ${recap ? `<div class="enrich-recap" aria-label="Your answers for ${escapeHTML(item.title || 'this title')}">${recap}</div>` : ''}
+        ${writeBox}
         <div class="enrich-actions">
-          <button class="btn btn-soft" type="button" id="enrichDoneBack">\u2190 Back to last question</button>
+          <button class="btn btn-soft" type="button" id="enrichDoneBack">\u2190 ${skipped ? 'Back to questions' : 'Back to last question'}</button>
           <div class="enrich-actions-right">
             <button class="btn btn-primary" type="button" id="enrichNext">${hasNext ? 'Next title' : 'See the totals'}</button>
           </div>
@@ -664,6 +702,9 @@ export function bindEnrich(root, { toast, rerender } = {}) {
     root.querySelector('#enrichBack')?.addEventListener('click', () => {
       if (goBack()) done();
     });
+    root.querySelector('#enrichSkipTitle')?.addEventListener('click', () => {
+      if (skipTitle()) done();
+    });
 
     wrap?.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
@@ -683,6 +724,7 @@ export function bindEnrich(root, { toast, rerender } = {}) {
   }
 
   if (flow.mode === 'itemDone') {
+    const item = completedEntry(s)?.item;
     const nextBtn = root.querySelector('#enrichNext');
     root.querySelector('#enrichDoneBack')?.addEventListener('click', () => {
       if (goBack()) done();
@@ -691,12 +733,27 @@ export function bindEnrich(root, { toast, rerender } = {}) {
       goNextFromDone();
       done();
     });
+    // Writing step: one-liner + review, saved on the item as you type.
+    const noteEl = root.querySelector('#enrichNote');
+    const reviewEl = root.querySelector('#enrichReview');
+    const saveWrites = () => {
+      if (!item) return;
+      if (noteEl) item.note = noteEl.value;
+      if (reviewEl) item.review = reviewEl.value;
+      saveSoon();
+    };
+    noteEl?.addEventListener('input', saveWrites);
+    reviewEl?.addEventListener('input', saveWrites);
     wrap?.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         flow = null;
         location.hash = '#/wall';
-      } else if (e.key === 'ArrowLeft') {
+        return;
+      }
+      // Writing fields own their keys (caret, newlines).
+      if (e.target.closest?.('input, textarea')) return;
+      if (e.key === 'ArrowLeft') {
         e.preventDefault();
         if (goBack()) done();
       } else if (e.key === 'Enter' && !e.target.closest('button, a')) {
