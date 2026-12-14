@@ -11,7 +11,7 @@ import { getState, saveSoon } from './store.js';
 import { escapeHTML } from './util.js';
 import {
   enrichStats, enrichable, isItemEnriched, pendingMetrics, markMetricReviewed,
-  ensureEnrich, isMetricReviewed, nextPendingItem, mediaKind, mediaLabel,
+  ensureEnrich, isMetricReviewed, mediaKind, mediaLabel,
 } from './enrichProgress.js';
 import { itemOverall, pillarShares, parseScoreInput, applyScoreInput } from './scoring.js';
 import { openAddTitle } from './addTitle.js';
@@ -166,6 +166,14 @@ function bindExitReset() {
 const findItem = (s, id) => (s.library || []).find(i => i.id === id) || null;
 const findMetric = (s, id) => (s.metrics || []).find(m => m.id === id) || null;
 
+// Which titles the setup asks about. Planning/unwatched titles are left out
+// unless the owner opts in. This is a UI preference, not library data, so it
+// lives in localStorage instead of the JSON file.
+const SCOPE_KEY = 'tierlist.enrich.includeAll';
+const includeAllTitles = () => { try { return localStorage.getItem(SCOPE_KEY) === '1'; } catch { return false; } };
+const setIncludeAllTitles = (on) => { try { localStorage.setItem(SCOPE_KEY, on ? '1' : '0'); } catch { /* private mode */ } };
+const inScope = (item) => enrichable(item) && (includeAllTitles() || item.status !== 'planning');
+
 function startFlow(review) {
   const s = getState();
   const metrics = s.metrics || [];
@@ -175,11 +183,11 @@ function startFlow(review) {
     segment = (s.library || []).filter(enrichable);
   } else {
     // Queue in library order, starting at the first pending title.
-    const first = nextPendingItem(s.library, metrics);
+    const eligible = (s.library || []).filter(inScope);
+    const first = eligible.find(i => !isItemEnriched(i, metrics));
     if (!first) return false;
-    const from = (s.library || []).findIndex(i => i.id === first.id);
-    segment = (s.library || []).slice(Math.max(0, from))
-      .filter(i => enrichable(i) && !isItemEnriched(i, metrics));
+    const from = eligible.findIndex(i => i.id === first.id);
+    segment = eligible.slice(Math.max(0, from)).filter(i => !isItemEnriched(i, metrics));
   }
   const flat = [];
   for (const item of segment) {
@@ -403,14 +411,18 @@ function renderEntry(s) {
         <p class="you-meta enrich-entry-note">Review starts again from the first title with your answers filled in. Changing nothing is fine — blank and <strong>c</strong> answers stay exactly as they are.</p>
       </section>`;
   } else {
+    const includeAll = includeAllTitles();
+    const planned = (s.library || []).filter(i => enrichable(i) && i.status === 'planning').length;
+    const scopeLeft = (s.library || []).filter(i => inScope(i) && !isItemEnriched(i, s.metrics)).length;
     const label = st.done === 0
       ? 'Start enriching'
-      : `Continue · ${st.remaining} left`;
+      : `Continue · ${scopeLeft} left`;
     panel = `
       <section class="panel">
         <h2>Progress</h2>
         <p><strong>${st.done} of ${st.items} titles</strong> fully enriched · ${st.remaining} to go · ${st.metricsDone} of ${st.metricsTotal} questions answered.</p>
         ${meterHTML(st.done, st.items, 'Titles fully enriched')}
+        ${planned ? `<label class="enrich-scope"><input type="checkbox" id="enrichIncludeAll" ${includeAll ? 'checked' : ''}/> <span>Include ${planned} planned ${planned === 1 ? 'title' : 'titles'} you haven\u2019t watched yet</span></label>` : ''}
         <div class="panel-actions">
           <button class="btn btn-primary" type="button" id="enrichStart" ${hasMetrics ? '' : 'disabled'}>${escapeHTML(label)}</button>
           <button class="btn btn-soft" type="button" id="enrichAddMore">Add more titles</button>
@@ -438,6 +450,7 @@ function renderQuestion(s) {
   const { item, metric } = cur;
   const { q, why } = questionFor(item, metric);
   const here = itemPosition(flow, item.id);
+  const ovNow = itemOverall(item, s.metrics, pillarShares(s));
   const value = scoreText(item, metric.id);
   const hasScore = value !== '';
   const reviewedBefore = isMetricReviewed(item, metric.id);
@@ -463,7 +476,7 @@ function renderQuestion(s) {
       ${progressTopHTML(s)}
       ${titleRowHTML(item, `Question ${here.n} of ${here.total}`)}
       <section class="panel enrich-card">
-        <p class="enrich-metric-label">${escapeHTML(metric.name)}</p>
+        <p class="enrich-metric-label">${escapeHTML(metric.name)}<span class="enrich-live-ov">overall <b>${ovNow === null ? '\u2014' : ovNow.toFixed(1)}</b></span></p>
         <h1 class="enrich-question">${escapeHTML(q)}</h1>
         <p class="enrich-why">${escapeHTML(why)}</p>
         <p class="enrich-scale" aria-label="Scale">
@@ -617,7 +630,11 @@ export function bindEnrich(root, { toast, rerender } = {}) {
   root.querySelector('#enrichAddMore')?.addEventListener('click', () => openAddTitle());
   root.querySelector('#enrichStart')?.addEventListener('click', () => {
     if (startFlow(false)) done();
-    else toast?.('No metrics to ask about yet.');
+    else toast?.('Nothing left to ask about in that scope.');
+  });
+  root.querySelector('#enrichIncludeAll')?.addEventListener('change', (e) => {
+    setIncludeAllTitles(e.target.checked);
+    done();
   });
   const startReview = () => {
     if (startFlow(true)) done();
