@@ -520,7 +520,7 @@ function renderQuestion(s) {
             </div>
           </div>
           <p class="enrich-keys">Enter continue · \u2190 back · Esc leave
-            <button class="btn-link enrich-skip-title" type="button" id="enrichSkipTitle">Haven\u2019t watched it? Record it \u2192</button>
+            <button class="btn-link enrich-skip-title" type="button" id="enrichSkipTitle">Can\u2019t judge the rest? Finish it \u2192</button>
           </p>
         </form>
       </section>
@@ -572,10 +572,10 @@ function renderItemDone(s) {
       ${progressTopHTML(s)}
       ${titleRowHTML(item, '')}
       <section class="panel enrich-card enrich-done-card">
-        <p class="enrich-metric-label">${skipped ? 'Not watched' : 'Title complete'}</p>
-        <h1 class="enrich-done-title">${skipped ? 'Recorded \u00b7 not watched' : `${CHECK_SVG} Fully enriched`}</h1>
+        <p class="enrich-metric-label">${skipped ? 'Finished as-is' : 'Title complete'}</p>
+        <h1 class="enrich-done-title">${skipped ? 'Recorded \u00b7 nothing more to add' : `${CHECK_SVG} Fully enriched`}</h1>
         ${skipped
-          ? `<p class="enrich-done-note">Every open question is marked reviewed, so this title is complete for now and won\u2019t be asked again. Write down what you know below; reopen it from Review enrichment once you\u2019ve watched it.</p>`
+          ? `<p class="enrich-done-note">Every open question is marked reviewed, so this title is complete for now and won\u2019t be asked again \u2014 whether that\u2019s because you haven\u2019t watched it or simply can\u2019t judge it. Write down what you know below; Review enrichment reopens it later.</p>`
           : ov === null
             ? `<p class="enrich-done-note">No numeric scores on this one — blanks and <strong>c</strong> never count toward an Overall, and that\u2019s a complete answer.</p>`
             : `<p class="enrich-overall-row"><span class="enrich-overall-label">Overall</span><span class="enrich-overall-num">${ov.toFixed(1)}</span></p>`}
