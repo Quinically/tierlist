@@ -60,8 +60,15 @@ export function renderSettings() {
         <p>Where it’s stored:</p>
         <code class="mono">${escapeHTML(path)}</code>
         <p class="you-meta" style="margin-top:8px"><span id="fileMeta">${s.library.length} titles</span></p>
+        <div class="export-opts">
+          <span class="export-opts-label">Export includes</span>
+          <label class="export-opt"><input type="checkbox" id="exportReviews" checked /> <span>Reviews</span></label>
+          <label class="export-opt"><input type="checkbox" id="exportNotes" checked /> <span>One-liners</span></label>
+          <button class="btn-link" type="button" id="exportIncludeAll">Include all</button>
+        </div>
+        <p class="you-meta export-note" style="margin-top:6px">Untick to leave your writing out of the exported copy — for sharing a library or building an AI prompt. Your library always keeps everything; only the download changes.</p>
         <div class="panel-actions" style="margin-top:12px">
-          <button class="btn btn-soft" id="exportBackup">Export backup (.json)</button>
+          <button class="btn btn-soft" id="exportBackup">Export (.json)</button>
           <button class="btn btn-soft" id="exportCsv">Export spreadsheet (.csv)</button>
           <button class="btn btn-soft" id="restoreBackup">Restore backup…</button>
         </div>
@@ -244,15 +251,30 @@ export function bindSettings(root, { toast, rerender }) {
   root.querySelector('#openEnrich')?.addEventListener('click', () => { location.hash = '#/enrich'; });
   const s = getState();
 
+  // Export scope: both ticks on = Include all (the plain backup). Untick to
+  // strip reviews / one-liners from the downloaded copy only.
+  const exportOpts = () => ({
+    includeReviews: !!root.querySelector('#exportReviews')?.checked,
+    includeNotes: !!root.querySelector('#exportNotes')?.checked,
+  });
+  const sharedSuffix = (o) => (o.includeReviews && o.includeNotes ? '' : '-shared');
+  const leftOut = (o) => [!o.includeReviews && 'reviews', !o.includeNotes && 'one-liners'].filter(Boolean).join(' + ');
+  root.querySelector('#exportIncludeAll')?.addEventListener('click', () => {
+    const r = root.querySelector('#exportReviews'), n = root.querySelector('#exportNotes');
+    if (r) r.checked = true;
+    if (n) n.checked = true;
+  });
+
   root.querySelector('#exportBackup').addEventListener('click', () => {
-    const doc = exportDoc();
+    const opts = exportOpts();
+    const doc = exportDoc(opts);
     const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `tierlist-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `tierlist-${new Date().toISOString().slice(0, 10)}${sharedSuffix(opts)}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
-    toast('Backup downloaded');
+    toast(leftOut(opts) ? `Exported — ${leftOut(opts)} left out` : 'Backup downloaded');
   });
 
   fetch('/api/health').then(r => r.json()).then(h => {
@@ -278,13 +300,14 @@ export function bindSettings(root, { toast, rerender }) {
   });
 
   root.querySelector('#exportCsv')?.addEventListener('click', () => {
-    const blob = new Blob([buildCSV(getState())], { type: 'text/csv' });
+    const opts = exportOpts();
+    const blob = new Blob([buildCSV(exportDoc(opts))], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `tierlist-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `tierlist-${new Date().toISOString().slice(0, 10)}${sharedSuffix(opts)}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
-    toast('Spreadsheet downloaded');
+    toast(leftOut(opts) ? `Spreadsheet downloaded — ${leftOut(opts)} left out` : 'Spreadsheet downloaded');
   });
 
   const restoreFile = document.getElementById('restoreFile');

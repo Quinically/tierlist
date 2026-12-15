@@ -11,6 +11,7 @@ Ground-up rebuild of the old app at `~/tierlist` (kept untouched). Same data sha
 5. **Blank is never punished.** Missing scores drop pillars out, shares renormalize. `c` displays, never counts.
 6. **No gradients, no glass for its own sake, no emoji in UI or code.** Posters are the only saturated things on screen. Warm monochrome + terracotta accent. Fraunces for display, Plus Jakarta Sans for UI, JetBrains Mono for meta. (The frosted panes on the top bar, badges and modals were explicitly requested by the owner — keep them tasteful, not decorative.)
 7. **No network beyond the configured metadata services.** TMDB by default; MDBList (pull-only, key in `store.integrations.mdblist.apiKey`) and AniList only as below. No analytics, no fonts beyond the two CDNs, no CDNs for JS/CSS. **External/platform scores are detached display data** (`item.externalRatings{}`, `item.mdblistRating`, `item.anilist`) — they never feed `itemOverall`, never overwrite the owner's `rating` except filling it when blank, and tierlist never writes back to MDBList.
+8. **This PC's personal data never leaves it.** `data/tierlist.json` (+ `.bak`/`.erased-*`), `data/screenshots/`, `integration-keys.local.txt`, API keys, and exports containing reviews/one-liners are local-only and gitignored — never committed, pushed, or included in a release zip. Stage code/docs/tests explicitly; never `git add -A` into `data/`. Tests and screenshots use fixtures/tmp copies, never the real library contents in public artifacts.
 
 ## Architecture
 
@@ -18,12 +19,13 @@ Ground-up rebuild of the old app at `~/tierlist` (kept untouched). Same data sha
 - **Lifecycle:** the app pings `/api/ping` every 20s while the tab is open. A watchdog thread exits the server after 150s without any request (env `TIERLIST_IDLE_LIMIT`). Closing the tab is the stop button — do not re-add a manual Stop action to the desktop entry.
 - **Offline degrade:** if the API is unreachable at load (or dies mid-session), the app falls back to the localStorage mirror, shows an `#offlineBanner`, and keeps edits local (`local copy — server off`). Relaunch restores the file as truth.
 - **Posters are 3:4**, 16px radius. `.card-poster` must stay `display:block` or `aspect-ratio` is silently ignored (inline elements don't take it).
-- `src/js/app.js` — boot, hash routing (`#/wall` `#/rate` `#/you` `#/settings`), global keys.
-- `src/js/store.js` — all persistence. `saveSoon()` debounces 700ms; `exportDoc()` for backups (adds `exportedAt`).
+- `src/js/app.js` — boot, hash routing (`#/wall` `#/ranks` `#/you` `#/settings`; `#/enrich` off-nav), global keys.
+- `src/js/store.js` — all persistence. `saveSoon()` debounces 700ms; `exportDoc()` for backups (adds `exportedAt`). Shareable exports pass `{includeReviews, includeNotes}` — stripping is pure in `exportOptions.js` (`buildExportDoc`, clone-only, never touches the live store) and Settings applies the same choice to JSON and CSV.
 - `src/js/migrate.js` — normalizer for any v1/v2 export. Backfills pillar metrics, migrates statuses.
 - `src/js/scoring.js` — pure math incl. pillar presets (`PILLAR_PRESETS`, `pillarShares(state)`, custom shares). Keep it DOM-free; tests import it directly.
 - `src/js/wall.js`, `detail.js`, `settings.js`, `addTitle.js`, `enrich.js`, `welcome` (in app.js) — views. Mutations happen on the object, then `saveSoon()`, then re-render. `#/enrich` is the off-nav one-time enrichment setup; `enrichProgress.js` is its DOM-free bookkeeping (reviewed metrics, per-item completion, media kind).
 - `src/js/insights.js` — pure stats for the You view (era drift, metric profile, pillars, gaps, memory lane). DOM-free like `scoring.js`; foggy/forgot never contribute an Overall. `src/js/you.js` only renders it.
+- `src/js/ranks.js` — pure taste scales + tier bands for the Ranks view: Overall (active preset), Emotional (love/Enjoyment), Critic (craft), Meaning (Impact) via `pillarBreakdown`; fixed S≥9 A≥8 B≥7 C≥5 D≥3 F<3. Blank on a scale = unscored, never F; foggy/forgot get no tier on any scale. `src/js/ranksView.js` only renders it (scale remembered in localStorage).
 - `src/js/tags.js` — pure tag-definition ops (rename/recolor/merge/delete + use counts) behind the Settings tag manager. `item.altTitles[]` cleaned by `cleanAltTitles` in `migrate.js`, filled from TMDB, searchable on the wall.
 - `src/js/frames.js` — Frames: per-title screenshot galleries. Files on disk at `data/screenshots/<Title>/`; order is manual (drag), stored in `item.screenshots`; server routes `GET /api/screenshots/<folder>` (list), `PUT` (upload, image exts only, never overwrites silently), `DELETE` (removes file), `GET /screenshots/<folder>/<name>` (the image).
 - `src/js/tmdb.js` — TMDB client; key from Settings only (`store.apiKey`, no bundled key in source). `enrichMissing()` backfills posters/meta/episodes quietly (app launch + `scripts/enrich.mjs` run it with `withEpisodes`/`withAniList`); no-ops when no key is saved.
@@ -50,7 +52,7 @@ Eras: `item.era` links to `store.phases[].code` (P-1…P3).
 
 ## Known gaps / good next steps
 
-- Ranks generation (auto S–F from Overall) was in the old app, not ported yet — would go in `ranks.js`, registered in `app.js` routes + `#main`. (The next-up queue already lives on the wall: the “Up next” section in `wall.js`.)
+- Ranks shipped (`#/ranks`): fixed S–F bands on four taste scales (Overall, Emotional, Critic, Meaning). Possible follow-up: preset-blend scales (Heart-led / Critics-led Overall) once the pure-pillar scales prove enough.
 - The compare-with-friends idea: designed for a `compare.js` that ingests a friend's exported `tierlist.json` and diffs Overalled titles side by side. Needs the export shape (already compatible) — no accounts needed, just files.
 - AI taste digest: `exportDoc()` + a template that squeezes titles/scores/reviews into a prompt for the AI of the user's choice. No in-app AI key required for v1 of that.
 - Tests: add migration round-trip for a real `data/tierlist.json` copy before any schema change ships.

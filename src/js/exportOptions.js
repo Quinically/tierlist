@@ -1,0 +1,29 @@
+// exportOptions.js — pure shaping for exported copies of the library.
+// The live store is never touched: stripping happens on a deep clone, so an
+// export shared with a friend (or pasted into an AI) can leave your writing
+// behind while the library itself keeps everything.
+//
+// Options (all optional):
+//   includeReviews  — item.review (the long review).            default true
+//   includeNotes    — item.note (the one-liner).                default true
+// Excluded fields are deleted from the copy (normalizeStore backfills '' on
+// import). Episode notes, scores, the marked rating and tags always ride
+// along — they are data, not prose. When options are passed at all, the copy
+// carries `exportedWith` saying what was left in; internal saves pass no
+// options and stay byte-for-byte the old shape.
+
+export function buildExportDoc(state, options = null) {
+  if (!state) return null;
+  const doc = JSON.parse(JSON.stringify(state));
+  doc.exportedAt = new Date().toISOString();
+  if (options) {
+    const includeReviews = options.includeReviews !== false;
+    const includeNotes = options.includeNotes !== false;
+    for (const item of doc.library || []) {
+      if (!includeReviews) delete item.review;
+      if (!includeNotes) delete item.note;
+    }
+    doc.exportedWith = { reviews: includeReviews, notes: includeNotes };
+  }
+  return doc;
+}

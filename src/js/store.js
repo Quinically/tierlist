@@ -3,6 +3,7 @@
 // machine sees the same library, and any AI with filesystem access can too.
 // If the API is unreachable (file:// etc.), we degrade to localStorage and say so.
 import { normalizeStore, blankStore } from './migrate.js';
+import { buildExportDoc } from './exportOptions.js';
 
 const LS_KEY = 'tierlist.v2';
 let state = null;
@@ -64,9 +65,12 @@ export async function importDoc(doc) {
   return state;
 }
 
-export function exportDoc() {
+// No options = the plain backup/saved shape. With options ({includeReviews,
+// includeNotes}) the returned copy has the excluded writing stripped — used
+// for shareable exports only; persistNow always calls this bare.
+export function exportDoc(options = null) {
   if (!state) return null;
-  return { ...state, exportedAt: new Date().toISOString() };
+  return buildExportDoc(state, options);
 }
 
 async function persistNow() {

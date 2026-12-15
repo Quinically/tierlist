@@ -4,6 +4,9 @@
 integration-keys.local.txt
 data/
 dist/
+# exported backups/shares dropped in the repo by accident (downloads belong in ~/Downloads)
+tierlist-2*.json
+tierlist-2*.csv
 .tierlist2.log
 .tierlist2.pid
 __pycache__/

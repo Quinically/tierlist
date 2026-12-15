@@ -668,6 +668,41 @@ body.lock-scroll { overflow: hidden; }
   .you-title span:last-child { max-width: 180px; }
 }
 
+/* ---------- ranks: one taste scale at a time, tiered ---------- */
+.rank-tabs { margin-bottom: 10px; }
+.rank-desc { max-width: 76ch; margin: 0 0 16px; }
+.rank-board { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.rank-tier { display: grid; grid-template-columns: 92px 1fr; gap: 16px; align-items: start; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 14px 16px; }
+.rank-rail { position: sticky; top: 12px; }
+.rank-letter { font-family: var(--font-display); font-size: 40px; line-height: 1; font-weight: 650; color: var(--ink-mute); }
+.rank-tier-s .rank-letter { color: var(--accent); }
+.rank-tier-a .rank-letter { color: var(--ink); }
+.rank-tier-b .rank-letter { color: var(--ink-soft); }
+.rank-band { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-mute); margin-top: 5px; line-height: 1.5; }
+.rank-band span { display: block; }
+.rank-row { display: flex; flex-wrap: wrap; gap: 12px 14px; min-height: 44px; align-content: flex-start; }
+.rank-tile { display: flex; flex-direction: column; gap: 5px; width: 88px; padding: 0; border: none; background: none; cursor: pointer; text-align: left; color: var(--ink); font: inherit; }
+.rank-poster { display: block; width: 88px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; background: var(--surface-2); transition: transform 180ms var(--ease); }
+.rank-tile:hover .rank-poster, .rank-tile:focus-visible .rank-poster { transform: translateY(-2px); }
+.rank-tile:focus-visible { outline: 1px solid var(--line-strong); outline-offset: 3px; border-radius: 10px; }
+.rank-noposter { background: var(--surface-3); }
+.rank-name { font-size: 12px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rank-year { color: var(--ink-mute); font-weight: 400; font-size: 11px; }
+.rank-score { font-family: var(--font-mono); font-size: 12px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.rank-ov { color: var(--ink-mute); font-size: 10.5px; }
+.rank-empty { margin: 4px 0; font-size: 12.5px; color: var(--ink-mute); align-self: center; }
+.rank-unscored { display: flex; flex-wrap: wrap; gap: 7px; }
+.rank-chip { border: 1px solid var(--line); border-radius: 999px; background: var(--chip); color: var(--ink-soft); font: inherit; font-size: 12px; padding: 5px 11px; cursor: pointer; transition: background 140ms var(--ease), color 140ms var(--ease); }
+.rank-chip:hover, .rank-chip:focus-visible { background: var(--chip-hover); color: var(--ink); }
+.rank-foot { margin: 0 0 18px; max-width: 76ch; line-height: 1.5; white-space: normal; }
+
+/* settings export scope */
+.export-opts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 14px; }
+.export-opts-label { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-mute); }
+.export-opt { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-soft); cursor: pointer; }
+.export-opt input { accent-color: var(--accent); width: 14px; height: 14px; flex: none; }
+.export-note { white-space: normal; line-height: 1.5; }
+
 /* ---------- shell + sidebar (full UX restructure) ---------- */
 .shell { display: flex; min-height: 100vh; align-items: stretch; }
 .content-col { flex: 1; min-width: 0; }
