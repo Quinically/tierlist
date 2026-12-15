@@ -64,6 +64,7 @@ export function renderSettings() {
           <span class="export-opts-label">Export includes</span>
           <label class="export-opt"><input type="checkbox" id="exportReviews" checked /> <span>Reviews</span></label>
           <label class="export-opt"><input type="checkbox" id="exportNotes" checked /> <span>One-liners</span></label>
+          <label class="export-opt"><input type="checkbox" id="exportUnclean" checked /> <span>Unclean titles</span></label>
           <button class="btn-link" type="button" id="exportIncludeAll">Include all</button>
         </div>
         <p class="you-meta export-note" style="margin-top:6px">Untick to leave your writing out of the exported copy — for sharing a library or building an AI prompt. Your library always keeps everything; only the download changes.</p>
@@ -256,13 +257,15 @@ export function bindSettings(root, { toast, rerender }) {
   const exportOpts = () => ({
     includeReviews: !!root.querySelector('#exportReviews')?.checked,
     includeNotes: !!root.querySelector('#exportNotes')?.checked,
+    includeUncleanTitles: !!root.querySelector('#exportUnclean')?.checked,
   });
-  const sharedSuffix = (o) => (o.includeReviews && o.includeNotes ? '' : '-shared');
-  const leftOut = (o) => [!o.includeReviews && 'reviews', !o.includeNotes && 'one-liners'].filter(Boolean).join(' + ');
+  const sharedSuffix = (o) => (o.includeReviews && o.includeNotes && o.includeUncleanTitles ? '' : '-shared');
+  const leftOut = (o) => [!o.includeReviews && 'reviews', !o.includeNotes && 'one-liners', !o.includeUncleanTitles && 'unclean titles'].filter(Boolean).join(' + ');
   root.querySelector('#exportIncludeAll')?.addEventListener('click', () => {
-    const r = root.querySelector('#exportReviews'), n = root.querySelector('#exportNotes');
-    if (r) r.checked = true;
-    if (n) n.checked = true;
+    for (const id of ['#exportReviews', '#exportNotes', '#exportUnclean']) {
+      const el = root.querySelector(id);
+      if (el) el.checked = true;
+    }
   });
 
   root.querySelector('#exportBackup').addEventListener('click', () => {

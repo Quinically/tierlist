@@ -4,13 +4,15 @@
 // behind while the library itself keeps everything.
 //
 // Options (all optional):
-//   includeReviews  — item.review (the long review).            default true
-//   includeNotes    — item.note (the one-liner).                default true
+//   includeReviews       — item.review (the long review).       default true
+//   includeNotes         — item.note (the one-liner).           default true
+//   includeUncleanTitles — titles flagged hideInClean           default true
 // Excluded fields are deleted from the copy (normalizeStore backfills '' on
-// import). Episode notes, scores, the marked rating and tags always ride
-// along — they are data, not prose. When options are passed at all, the copy
-// carries `exportedWith` saying what was left in; internal saves pass no
-// options and stay byte-for-byte the old shape.
+// import) and excluded unclean titles are dropped from it entirely. Episode
+// notes, scores, the marked rating and tags always ride along — they are
+// data, not prose. When options are passed at all, the copy carries
+// `exportedWith` saying what was left in; internal saves pass no options and
+// stay byte-for-byte the old shape.
 
 export function buildExportDoc(state, options = null) {
   if (!state) return null;
@@ -19,11 +21,13 @@ export function buildExportDoc(state, options = null) {
   if (options) {
     const includeReviews = options.includeReviews !== false;
     const includeNotes = options.includeNotes !== false;
+    const includeUncleanTitles = options.includeUncleanTitles !== false;
+    if (!includeUncleanTitles) doc.library = (doc.library || []).filter(i => !i.hideInClean);
     for (const item of doc.library || []) {
       if (!includeReviews) delete item.review;
       if (!includeNotes) delete item.note;
     }
-    doc.exportedWith = { reviews: includeReviews, notes: includeNotes };
+    doc.exportedWith = { reviews: includeReviews, notes: includeNotes, uncleanTitles: includeUncleanTitles };
   }
   return doc;
 }
