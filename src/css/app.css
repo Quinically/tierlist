@@ -698,17 +698,17 @@ body.lock-scroll { overflow: hidden; }
 
 /* taste DNA / fingerprint / wrapped (You) */
 .taste-stats { display: flex; flex-wrap: wrap; gap: 12px 34px; margin-bottom: 16px; }
-.dna-wrap { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
-.dna-donut { width: 176px; height: 176px; flex: none; }
-.dna-center-pct { font-family: var(--font-display); font-size: 30px; font-weight: 650; fill: var(--ink); }
-.dna-center-name { font-size: 12px; fill: var(--ink-mute); }
-.dna-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 28px; flex: 1; min-width: 240px; }
-.dna-leg { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-soft); }
-.dna-leg b { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: var(--ink-mute); font-weight: 500; }
-.dna-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.genre-rows { display: flex; flex-direction: column; gap: 7px; margin-top: 4px; }
+.genre-row { display: grid; grid-template-columns: 150px 1fr 168px; align-items: center; gap: 12px; }
+.genre-name { font-size: 13px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.genre-meta { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-mute); text-align: right; font-variant-numeric: tabular-nums; }
+.taste-headline { font-size: 15px; color: var(--ink-soft); margin: 4px 0 14px; }
+.taste-headline strong { font-family: var(--font-display); font-size: 21px; color: var(--ink); font-weight: 650; }
 .dna-based { margin-top: 12px; line-height: 1.5; white-space: normal; }
-.balance-row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 18px; font-weight: 600; font-size: 14px; }
-.balance-bar { height: 10px; margin: 8px 0 6px; }
+.balance-head { margin-top: 18px; }
+.balance-bar2 { display: flex; height: 10px; margin: 4px 0 6px; }
+.balance-seg-movie { display: block; height: 100%; background: var(--ink-mute); }
+.balance-seg-series { display: block; height: 100%; background: var(--accent); }
 .balance-labels { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-mute); margin-bottom: 8px; }
 .taste-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .taste-badge { border: 1px solid var(--line-strong); border-radius: 999px; background: var(--chip); color: var(--ink-soft); font-size: 12px; padding: 6px 13px; }
@@ -723,13 +723,34 @@ body.lock-scroll { overflow: hidden; }
 .ep-recap summary { cursor: pointer; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-mute); padding: 4px 0; }
 .ep-recap pre { white-space: pre-wrap; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; color: var(--ink-soft); margin-top: 8px; }
 
+/* play arcade (#/play) */
+.play-card { max-width: 780px; margin: 0 auto 14px; }
+.play-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.play-foot { max-width: 72ch; margin: 0 auto 18px; line-height: 1.5; }
+.seance-artwrap { border-radius: var(--radius); overflow: hidden; margin-top: 10px; background: var(--surface-2); }
+.seance-art { display: block; width: 100%; aspect-ratio: 16 / 8; object-fit: cover; filter: blur(22px) saturate(1.15); transform: scale(1.08); transition: filter 700ms var(--ease), transform 700ms var(--ease); }
+.seance-art.is-revealed { filter: none; transform: none; }
+.seance-cats { margin-top: 4px; }
+.seance-guess { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; font-size: 12.5px; color: var(--ink-soft); }
+.seance-guess input[type="range"] { flex: 1; accent-color: var(--accent); }
+.seance-guess output { font-family: var(--font-mono); color: var(--accent); min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+.seance-truth { font-size: 15px; margin: 14px 0 6px; }
+.docket-top { display: flex; gap: 16px; align-items: flex-start; margin-top: 8px; }
+.docket-poster { width: 88px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; background: var(--surface-2); flex: none; }
+.docket-title { font-family: var(--font-display); font-size: 24px; margin: 0 0 6px; }
+.docket-review { font-size: 13px; color: var(--ink-soft); line-height: 1.55; margin: 0 0 8px; }
+.gauntlet-bars { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 10px; }
+@media (prefers-reduced-motion: reduce) { .seance-art { transition: none; } }
+
 /* settings export scope */
 .export-opts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 14px; }
 .export-opts-label { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-mute); }
 .export-opt { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-soft); cursor: pointer; }
 .export-opt input { accent-color: var(--accent); width: 14px; height: 14px; flex: none; }
 .export-note { white-space: normal; line-height: 1.5; }
-.key-guide { margin: 8px 0 0; max-width: 72ch; }
+.key-guide { margin: 8px 0 0; max-width: 72ch; font-size: 12.5px; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.wrapped-text.is-error { border-color: var(--err); color: var(--err); }
 .key-guide a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 
 /* ---------- shell + sidebar (full UX restructure) ---------- */

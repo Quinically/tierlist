@@ -16,7 +16,8 @@ import { buildDigestPrompt } from './digest.js';
 // Spreadsheet-friendly snapshot of the whole library (JSON backup stays canonical).
 export function buildCSV(state) {
   const esc = (v) => {
-    const s = String(v ?? '');
+    let s = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // spreadsheet formula-injection guard
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const tagLabel = new Map((state.vtags || []).map(t => [t.id, t.label]));
@@ -46,18 +47,20 @@ import { escapeHTML, fireViewRefresh } from './util.js';
 
 function compareResultsHTML(cmp) {
   const fmt = (n) => (n === null || n === undefined ? '—' : (+n).toFixed(1));
-  const list = (rows, render) => rows.length ? `<ul class="you-list">${rows.map(render).join('')}</ul>` : '<p class="you-meta">none</p>';
+  const section = (title, rows, render) => rows.length ? `<h4 class="you-sub">${title}</h4><ul class="you-list">${rows.map(render).join('')}</ul>` : '';
+  const n = cmp.counts.paired;
+  const pearsonNote = cmp.pearson === null
+    ? '— (needs 2+ shared rated titles)'
+    : `${cmp.pearson.toFixed(2)} over n=${n} shared rated titles${n < 10 ? ' — small sample, read with care' : ''}`;
   return `
-    <p><strong>${cmp.counts.paired}</strong> titles rated by both · you rated ${cmp.counts.mineRated} · they rated ${cmp.counts.theirsRated}</p>
-    <p class="you-meta" style="white-space:normal">Agreement (Pearson on Overall, shared titles only): <strong>${cmp.pearson === null ? '— (needs 2+ shared rated titles)' : cmp.pearson.toFixed(2)}</strong> · mean difference ${cmp.meanAbsDiff === null ? '—' : cmp.meanAbsDiff.toFixed(2)} points</p>
-    <h4 class="you-sub">Biggest disagreements</h4>
-    ${list(cmp.divergences, p => `<li><strong>${escapeHTML(p.mine.title)}</strong> <span class="you-meta">you ${fmt(p.myOverall)} (love ${fmt(p.myPillars.love)} · craft ${fmt(p.myPillars.craft)} · meaning ${fmt(p.myPillars.meaning)}) · them ${fmt(p.theirOverall)} (love ${fmt(p.theirPillars.love)} · craft ${fmt(p.theirPillars.craft)} · meaning ${fmt(p.theirPillars.meaning)})</span></li>`)}
-    <h4 class="you-sub">Loved by both (S/A on both sides)</h4>
-    ${list(cmp.commonTop, p => `<li><strong>${escapeHTML(p.mine.title)}</strong> <span class="you-meta">you ${fmt(p.myOverall)} · them ${fmt(p.theirOverall)}</span></li>`)}
-    <h4 class="you-sub">Only you rated</h4>
-    ${list(cmp.onlyMineRated.slice(0, 10), x => `<li>${escapeHTML(x.item.title)} <span class="you-meta">${fmt(x.overall)}</span></li>`)}
-    <h4 class="you-sub">Only they rated</h4>
-    ${list(cmp.onlyTheirsRated.slice(0, 10), x => `<li>${escapeHTML(x.item.title)} <span class="you-meta">${fmt(x.overall)}</span></li>`)}`;
+    <p><strong>${n}</strong> titles rated by both · you rated ${cmp.counts.mineRated} · they rated ${cmp.counts.theirsRated}</p>
+    <p class="you-meta export-note">Agreement (Pearson on Overall, shared titles only): <strong>${pearsonNote}</strong> · mean absolute difference ${cmp.meanAbsDiff === null ? '—' : cmp.meanAbsDiff.toFixed(2)} points</p>
+    ${n === 0 ? '<p class="you-meta export-note">No titles are rated by both of you yet — the lists below are the rated titles only on each side.</p>' : ''}
+    ${section('Biggest disagreements', cmp.divergences, p => `<li><strong>${escapeHTML(p.mine.title)}</strong> <span class="you-meta export-note">you ${fmt(p.myOverall)} (love ${fmt(p.myPillars.love)} · craft ${fmt(p.myPillars.craft)} · meaning ${fmt(p.myPillars.meaning)}) · them ${fmt(p.theirOverall)} (love ${fmt(p.theirPillars.love)} · craft ${fmt(p.theirPillars.craft)} · meaning ${fmt(p.theirPillars.meaning)})</span></li>`)}
+    ${section('Loved by both (S/A on both sides)', cmp.commonTop, p => `<li><strong>${escapeHTML(p.mine.title)}</strong> <span class="you-meta">${fmt(p.myOverall)} · them ${fmt(p.theirOverall)}</span></li>`)}
+    ${section('Only you rated', cmp.onlyMineRated.slice(0, 10), x => `<li>${escapeHTML(x.item.title)} <span class="you-meta">${fmt(x.overall)}</span></li>`)}
+    ${section('Only they rated', cmp.onlyTheirsRated.slice(0, 10), x => `<li>${escapeHTML(x.item.title)} <span class="you-meta">${fmt(x.overall)}</span></li>`)}
+    <div class="panel-actions" style="margin-top:10px"><button class="btn-link" type="button" id="compareClear">clear comparison</button></div>`;
 }
 
 export function renderSettings() {
@@ -219,7 +222,7 @@ export function renderSettings() {
         </div>
         <div class="panel-actions">
           <button class="btn btn-soft" id="saveOpenrouter">Save key</button>
-          ${s.integrations?.openrouter?.apiKey ? '<button class="btn-link" id="clearOpenrouter">clear saved key</button>' : ''}
+          <button class="btn-link" id="clearOpenrouter" ${s.integrations?.openrouter?.apiKey ? '' : 'hidden'}>clear saved key</button>
           <button class="btn btn-soft" id="copyDigest">Copy AI taste-digest prompt</button>
         </div>
         <p class="you-meta" style="margin-top:8px">The digest prompt excludes reviews and one-liners by default and never contains API keys.</p>
@@ -232,7 +235,7 @@ export function renderSettings() {
         <div class="panel-actions">
           <button class="btn btn-soft" id="comparePick">Compare with their export…</button>
         </div>
-        <div id="compareBox" hidden style="margin-top:12px"></div>
+        <div id="compareBox" role="region" aria-label="Comparison results" hidden style="margin-top:12px"></div>
       </section>
 
       <section class="panel" id="episodeBandsPanel">
@@ -263,7 +266,7 @@ export function renderSettings() {
 
       <section class="panel">
         <h2>Clean view</h2>
-        <p>When on (the default), flagged titles are hidden from the Library wall, its search, and the Up next strip. Your stats are unchanged. Flag or unflag any title from its detail panel.</p>
+        <p>When on (the default), flagged titles are hidden from the Library wall, its search, the Up next strip, Ranks, and Your stats. Flag or unflag any title from its detail panel.</p>
         <div class="panel-actions">
           <button class="btn ${s.cleanMode !== false ? 'btn-primary' : 'btn-soft'}" type="button" id="cleanToggle" aria-pressed="${s.cleanMode !== false}">Clean view: ${s.cleanMode !== false ? 'On' : 'Off'}</button>
         </div>
@@ -632,14 +635,16 @@ export function bindSettings(root, { toast, rerender }) {
     s.integrations.openrouter.apiKey = root.querySelector('#openrouterKeyInput').value.trim();
     s.integrations.openrouter.model = root.querySelector('#openrouterModelInput').value.trim();
     saveSoon();
+    const clearBtn = root.querySelector('#clearOpenrouter');
+    if (clearBtn) clearBtn.hidden = !s.integrations.openrouter.apiKey;
     toast(s.integrations.openrouter.apiKey ? 'OpenRouter key saved — AI writing enabled in Your stats' : 'OpenRouter key cleared');
-    rerender();
   });
   root.querySelector('#clearOpenrouter')?.addEventListener('click', () => {
     s.integrations.openrouter.apiKey = '';
     saveSoon();
+    const clearBtn = root.querySelector('#clearOpenrouter');
+    if (clearBtn) clearBtn.hidden = true;
     toast('OpenRouter key cleared');
-    rerender();
   });
   root.querySelector('#copyDigest')?.addEventListener('click', async () => {
     const built = buildDigestPrompt(s);
@@ -672,6 +677,7 @@ export function bindSettings(root, { toast, rerender }) {
     if (!box) return;
     box.innerHTML = compareResultsHTML(compareLibraries(s, theirs));
     box.hidden = false;
+    box.querySelector('#compareClear')?.addEventListener('click', () => { box.innerHTML = ''; box.hidden = true; });
     toast('Compared — nothing was merged into your library');
   });
 

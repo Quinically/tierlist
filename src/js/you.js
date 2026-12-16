@@ -188,85 +188,65 @@ function unscoredPanel(d) {
   });
 }
 
-const DNA_COLORS = ['#d08a7c', '#c9a86a', '#8fa3b8', '#93b181', '#a58bc0', '#6fa8a0'];
-const DNA_OTHER = '#6b675f';
-
-function donutSVG(taste) {
-  const based = taste.dna.basedOn;
-  if (!based) return '';
-  const top = taste.dna.genres.slice(0, 6);
-  const shown = top.reduce((a, g) => a + g.count, 0);
-  const segs = [...top.map((g, i) => ({ ...g, color: DNA_COLORS[i % DNA_COLORS.length] }))];
-  if (shown < based) segs.push({ name: 'Others', count: based - shown, pct: Math.round(((based - shown) / based) * 100), color: DNA_OTHER });
-  const C = 2 * Math.PI * 70;
-  let off = 0;
-  const circles = segs.map(s => {
-    const len = (s.count / based) * C;
-    const el = `<circle cx="90" cy="90" r="70" fill="none" stroke="${s.color}" stroke-width="26" stroke-dasharray="${Math.max(0, len - 1.5).toFixed(1)} ${Math.max(0, C - len).toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}"/>`;
-    off += len;
-    return el;
-  }).join('');
-  const topGenre = taste.dna.top;
-  return `<svg class="dna-donut" viewBox="0 0 180 180" role="img" aria-label="Genre breakdown of watched titles">
-    <g transform="rotate(-90 90 90)">${circles}</g>
-    ${topGenre ? `<text x="90" y="88" text-anchor="middle" class="dna-center-pct">${topGenre.pct}%</text><text x="90" y="108" text-anchor="middle" class="dna-center-name">${escapeHTML(topGenre.name)}</text>` : ''}
-  </svg>`;
-}
-
 function tastePanel(t) {
-  if (!t.counts.watched) return panel('Taste DNA', emptyNote('Nothing watched yet — finish or start a title and your genre DNA appears here.'));
-  const top = t.dna.genres.slice(0, 6);
+  if (!t.counts.watched) return panel('Taste DNA', emptyNote('Nothing watched yet — finish or start a title and your genre profile appears here.'));
+  const top = t.dna.genres.slice(0, 8);
   const shown = top.reduce((a, g) => a + g.count, 0);
-  const legend = top.map((g, i) => `<span class="dna-leg"><span class="dna-dot" style="background:${DNA_COLORS[i % DNA_COLORS.length]}"></span>${escapeHTML(g.name)}<b>${g.pct}%</b></span>`).join('')
-    + (shown < t.dna.basedOn ? `<span class="dna-leg"><span class="dna-dot" style="background:${DNA_OTHER}"></span>Others<b>${Math.round(((t.dna.basedOn - shown) / t.dna.basedOn) * 100)}%</b></span>` : '');
+  const rest = t.dna.genres.slice(8);
+  const restRated = rest.reduce((a, g) => a + g.rated, 0);
+  const restAvg = restRated ? Math.round((rest.reduce((a, g) => a + (g.avgOverall || 0) * g.rated, 0) / restRated) * 10) / 10 : null;
+  const row = (name, pct, count, rated, avg, dim) => `<div class="genre-row"><span class="genre-name">${escapeHTML(name)}</span><span class="bar" role="img" aria-label="${pct}% of watched titles include ${escapeHTML(name)}"><span class="bar-fill${dim ? ' dim' : ''}" style="width:${pct}%"></span></span><span class="genre-meta">${pct}% · n=${count}${rated ? ` · avg ${fmt(avg)}` : ' · unrated'}</span></div>`;
+  const rows = top.map((g, i) => row(g.name, g.pct, g.count, g.rated, g.avgOverall, i > 0)).join('')
+    + (shown < t.dna.basedOn ? row('Others', Math.round(((t.dna.basedOn - shown) / t.dna.basedOn) * 100), t.dna.basedOn - shown, restRated, restAvg, true) : '');
   const b = t.balance;
+  const verdict = t.dna.watchedTotal >= 10 ? (b.moviePct >= 35 && b.moviePct <= 65 ? 'Balanced' : b.seriesPct > b.moviePct ? 'Series-led' : 'Movie-led') : null;
+  const movieW = (b.movies + b.series) ? (b.movies / (b.movies + b.series) * 100).toFixed(1) : 0;
+  const seriesW = (b.movies + b.series) ? (100 - (b.movies / (b.movies + b.series) * 100)).toFixed(1) : 0;
   const body = `
-    <div class="taste-top">
-      <div class="taste-stats">
-        <div class="stat"><div class="k">Completed</div><div class="v">${t.counts.completed}</div></div>
-        <div class="stat"><div class="k">Ongoing</div><div class="v">${t.counts.ongoing}</div></div>
-        <div class="stat"><div class="k">Episodes</div><div class="v">${t.counts.episodesWatched}</div></div>
-        <div class="stat"><div class="k">Watch time</div><div class="v">${t.watchTime.display || '—'}</div></div>
-      </div>
-      <div class="dna-wrap">${donutSVG(t)}<div class="dna-legend">${legend}</div></div>
-      <p class="you-meta dna-based">Based on ${t.dna.basedOn} of ${t.dna.watchedTotal} watched titles with genres cached — planning and memory-lane titles never count. Watch time is approximate, from cached title runtimes${t.watchTime.missingRuntime ? ` (${t.watchTime.missingRuntime} watched title${t.watchTime.missingRuntime === 1 ? '' : 's'} without a runtime, excluded)` : ''}.</p>
+    <div class="taste-stats">
+      <div class="stat"><div class="k">Completed</div><div class="v">${t.counts.completed}</div></div>
+      <div class="stat"><div class="k">Ongoing</div><div class="v">${t.counts.ongoing}</div></div>
+      <div class="stat"><div class="k">Episodes</div><div class="v">${t.counts.episodesWatched}</div></div>
+      <div class="stat"><div class="k">Watch time</div><div class="v">${t.watchTime.display || '—'}</div></div>
     </div>
-    <div class="balance-row"><span>Movie and series balance</span><span class="you-meta">${b.moviePct >= 35 && b.moviePct <= 65 ? 'Balanced' : b.seriesPct > b.moviePct ? 'Series-led' : 'Movie-led'}</span></div>
-    <span class="bar balance-bar" role="img" aria-label="${b.moviePct}% movies, ${b.seriesPct}% series by watched-title count"><span class="bar-fill" style="width:${b.seriesPct}%"></span></span>
+    ${t.dna.top ? `<p class="taste-headline">Mostly <strong>${escapeHTML(t.dna.top.name)}</strong> — ${t.dna.top.pct}% of watched titles${t.dna.top.rated ? `, rated ${fmt(t.dna.top.avgOverall)} on average` : ''}.</p>` : '<p class="you-meta export-note">No genres cached yet — genres arrive with TMDB enrichment.</p>'}
+    ${t.dna.basedOn ? `<div class="genre-rows">${rows}</div>` : ''}
+    <p class="you-meta export-note dna-based">Based on ${t.dna.basedOn} of ${t.dna.watchedTotal} watched titles with genres cached — planning and memory-lane titles never count. Percentages are title prevalence (a title counts toward each of its genres), not a partition. Watch time is approximate, from cached title runtimes${t.watchTime.missingRuntime ? ` (${t.watchTime.missingRuntime} watched title${t.watchTime.missingRuntime === 1 ? '' : 's'} without a timed runtime or any ticked episodes, excluded)` : ''}.</p>
+    <h4 class="you-sub balance-head">Movie and series balance${verdict ? ` <span class="you-meta">by titles: ${verdict}</span>` : ''}</h4>
+    <span class="bar balance-bar2" role="img" aria-label="${b.moviePct}% movies, ${b.seriesPct}% series by watched-title count"><span class="balance-seg-movie" style="width:${movieW}%"></span><span class="balance-seg-series" style="width:${seriesW}%"></span></span>
     <div class="balance-labels"><span>Movies ${b.movies}</span><span>Series ${b.series}</span></div>
-    ${t.watchTime.movieMinutes || t.watchTime.seriesMinutes ? `<p class="you-meta">Watch-time split: ${b.movieTimePct}% movies · ${b.seriesTimePct}% series</p>` : ''}
-    ${t.badges.length ? `<div class="taste-badges">${t.badges.map(x => `<span class="taste-badge">${escapeHTML(x)}</span>`).join('')}</div>` : ''}`;
-  return panel('Taste DNA', body, { span: true, lede: 'Your genre fingerprint, computed from cached TMDB genres and runtimes already in your file — no fetching, no recounting.' });
+    ${t.watchTime.movieMinutes || t.watchTime.seriesMinutes ? `<p class="you-meta export-note">Watch-time split: ${b.movieTimePct}% movies · ${b.seriesTimePct}% series</p>` : ''}`;
+  return panel('Taste DNA', body, { span: true, lede: 'What you reach for, and how highly you rate it — from cached genres and scores already in your file. No fetching, no recounting.' });
 }
 
 function fingerprintPanel(t) {
-  const decadeRows = t.decades.filter(d => d.n >= 3).map(d => `<tr><td class="you-main">${escapeHTML(d.label)}</td><td>${d.n}</td><td class="you-num">${fmt(d.avgOverall)}</td><td class="you-bar">${barHTML(d.avgOverall)}</td><td class="you-meta">L ${fmt(d.love)} · C ${fmt(d.craft)} · M ${fmt(d.meaning)}</td></tr>`).join('');
+  const decadeRows = t.decades.filter(d => d.n >= 5).map(d => `<tr><td class="you-main">${escapeHTML(d.label)}</td><td>${d.n}</td><td class="you-num">${fmt(d.avgOverall)}</td><td class="you-bar">${barHTML(d.avgOverall)}</td><td class="you-meta">L ${fmt(d.love)} · C ${fmt(d.craft)} · M ${fmt(d.meaning)}</td></tr>`).join('');
   const divRows = t.divisive.map(x => `<li>${titleBtn(x.item)}<span class="you-meta">spread ${fmt(x.spread)} — love ${fmt(x.pillars.love)} · craft ${fmt(x.pillars.craft)} · meaning ${fmt(x.pillars.meaning)}${x.conflicted ? ` · ${x.conflicted} conflicted` : ''}</span></li>`).join('');
-  const flipRows = t.presetFlips.map(f => `<li>${titleBtn(f.item)}<span class="you-meta">Balanced ${fmt(f.current)} → ${escapeHTML(f.presetLabel)} ${fmt(f.alt)} (${f.diff >= 0 ? '+' : ''}${fmt(f.diff)})</span></li>`).join('');
+  const flipRows = t.presetFlips.map(f => `<li>${titleBtn(f.item)}<span class="you-meta">${escapeHTML(t.currentPresetLabel)} ${fmt(f.current)} → ${escapeHTML(f.presetLabel)} ${fmt(f.alt)} (${f.diff >= 0 ? '+' : ''}${fmt(f.diff)})</span></li>`).join('');
   const blindRows = t.blindSpots.map(b => `<li><strong>${escapeHTML(b.genre)}</strong> <span class="you-meta">${b.watched} watched · ${b.rated} rated${b.avgOverall !== null ? ` · avg ${fmt(b.avgOverall)} vs your ${fmt(t.globalAvg)}` : ''}</span></li>`).join('');
-  const any = decadeRows || divRows || flipRows || blindRows;
-  const body = any ? `
-    ${decadeRows ? `<h4 class="you-sub">By release decade</h4><table class="you-table"><tbody>${decadeRows}</tbody></table>` : ''}
-    ${divRows ? `<h4 class="you-sub">Most divisive (pillar spread)</h4><ul class="you-list">${divRows}</ul>` : ''}
+  if (!decadeRows && !divRows && !flipRows && !blindRows) return '';
+  const body = `
+    ${decadeRows ? `<h4 class="you-sub">By release decade</h4><table class="you-table"><thead><tr><th>Decade</th><th>Titles</th><th>Avg</th><th aria-hidden="true"></th><th>Pillars</th></tr></thead><tbody>${decadeRows}</tbody></table>` : ''}
+    ${divRows ? `<h4 class="you-sub">Most divisive (pillar spread ≥ 1.5)</h4><ul class="you-list">${divRows}</ul>` : ''}
     ${flipRows ? `<h4 class="you-sub">Preset flips (scores unchanged, weighting moves them)</h4><ul class="you-list">${flipRows}</ul>` : ''}
-    ${blindRows ? `<h4 class="you-sub">Blind spots</h4><ul class="you-list">${blindRows}</ul>` : ''}`
-    : emptyNote('Score a few more titles across genres and eras — pillar profiles by decade, divisive titles and blind spots appear here.');
+    ${blindRows ? `<h4 class="you-sub">Blind spots</h4><ul class="you-list">${blindRows}</ul>` : ''}`;
   return panel('Taste fingerprint', body, { span: true, lede: 'How your taste splits by decade and pillar, which titles pull you in opposite directions, and where you watch plenty but rate rarely or harshly.' });
 }
 
 function wrappedPanel(w, hasAiKey) {
+  if (!w.coverage.completedTotal) {
+    return panel('Wrapped', emptyNote('No completed titles yet — finish and date a few and your Wrapped fills in here.'), { span: true });
+  }
   const narrative = wrappedNarrative(w);
-  const topLine = w.finished ? `${w.finished} dated finish${w.finished === 1 ? '' : 'es'} · avg Overall ${fmt(w.avgOverall)}${w.watchDisplay ? ` · ~${w.watchDisplay.replace('~', '')} watched` : ''}` : '';
   const body = `
-    <p class="you-lede">${w.year ? `Wrapped — ${w.year}` : 'Wrapped'} · ${escapeHTML(topLine)} Coverage: ${w.coverage.datedCount} of ${w.coverage.completedTotal} completed titles carry a dated finish year; undated finishes are never assigned one.</p>
     <pre class="wrapped-text" id="wrappedText">${escapeHTML(narrative)}</pre>
     <div class="panel-actions">
       <button class="btn btn-soft" type="button" data-copy-from="#wrappedText">Copy Wrapped text</button>
-      <button class="btn btn-primary" type="button" id="aiWrapped" ${hasAiKey ? '' : 'disabled'}>Write it with AI</button>
-      ${hasAiKey ? '' : '<span class="you-meta">Add an OpenRouter key in Settings to enable AI writing — the text above always works offline.</span>'}
+      <button class="btn btn-primary" type="button" id="aiWrapped" ${hasAiKey ? '' : 'disabled aria-describedby="aiWrappedHint"'}>Write it with AI</button>
+      ${hasAiKey ? '' : '<span class="you-meta export-note" id="aiWrappedHint">Add an OpenRouter key in Settings to enable AI writing — the text above always works offline.</span>'}
     </div>
-    <pre class="wrapped-text" id="wrappedAi" hidden></pre>`;
-  return panel('Wrapped', body, { span: true, lede: 'An honest year in finishes. With an OpenRouter key (Settings), AI writes the narrative from these same numbers — without one, the built-in text stands.' });
+    <pre class="wrapped-text" id="wrappedAi" role="status" aria-live="polite" aria-label="AI-written Wrapped" hidden></pre>`;
+  return panel('Wrapped', body, { span: true, lede: `An honest year in finishes${w.year ? ` — ${w.year}` : ''}. Coverage: ${w.coverage.datedCount} of ${w.coverage.completedTotal} non-memory completed titles carry a dated finish year; undated finishes are never assigned one. With an OpenRouter key (Settings), AI writes the narrative from these same numbers — without one, the built-in text stands.` });
 }
 
 export function renderYou(state = getState()) {
@@ -358,10 +338,12 @@ export function bindYou(root, { onOpen, toast } = {}) {
         prompt: built.prompt, system: built.system,
       });
       box.textContent = text;
+      box.classList.remove('is-error');
       box.hidden = false;
       toast?.('AI Wrapped written');
     } catch (err) {
       box.textContent = err.message;
+      box.classList.add('is-error');
       box.hidden = false;
       toast?.('AI writing failed — offline text still above');
     } finally {

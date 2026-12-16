@@ -19,7 +19,7 @@ Ground-up rebuild of the old app at `~/tierlist` (kept untouched). Same data sha
 - **Lifecycle:** the app pings `/api/ping` every 20s while the tab is open. A watchdog thread exits the server after 150s without any request (env `TIERLIST_IDLE_LIMIT`). Closing the tab is the stop button — do not re-add a manual Stop action to the desktop entry.
 - **Offline degrade:** if the API is unreachable at load (or dies mid-session), the app falls back to the localStorage mirror, shows an `#offlineBanner`, and keeps edits local (`local copy — server off`). Relaunch restores the file as truth.
 - **Posters are 3:4**, 16px radius. `.card-poster` must stay `display:block` or `aspect-ratio` is silently ignored (inline elements don't take it).
-- `src/js/app.js` — boot, hash routing (`#/wall` `#/ranks` `#/you` `#/settings`; `#/enrich` off-nav), global keys.
+- `src/js/app.js` — boot, hash routing (`#/wall` `#/ranks` `#/you` `#/play` `#/settings`; `#/enrich` off-nav), global keys (1–5 views).
 - `src/js/store.js` — all persistence. `saveSoon()` debounces 700ms; `exportDoc()` for backups (adds `exportedAt`). Shareable exports pass `{includeReviews, includeNotes, includeUncleanTitles}` — stripping (writing fields deleted — episode notes go with one-liners — `hideInClean` titles dropped, and API keys/PIN ALWAYS redacted in downloaded exports) is pure in `exportOptions.js` (`buildExportDoc`, clone-only, never touches the live store) and Settings applies the same choice to JSON and CSV.
 - `src/js/migrate.js` — normalizer for any v1/v2 export. Backfills pillar metrics, migrates statuses.
 - `src/js/scoring.js` — pure math incl. pillar presets (`PILLAR_PRESETS`, `pillarShares(state)`, custom shares). Keep it DOM-free; tests import it directly.

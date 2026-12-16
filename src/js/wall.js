@@ -174,22 +174,29 @@ function tagOptions(s, selectedId) {
     .join('');
 }
 
-function tonightItemHTML(it, sub = '') {
-  return `<button type="button" class="upnext-item" data-upnext="${escapeHTML(it.id)}" title="Open details for ${escapeHTML(it.title)}">${(it.backdrop || it.image) ? `<img class="${it.backdrop ? 'is-backdrop' : ''}" src="${escapeHTML(it.backdrop || it.image)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}${it.priority != null ? `<span class="upnext-pri">#${escapeHTML(String(it.priority))}</span>` : ''}<span class="upnext-name">${escapeHTML(it.title)}${sub ? ` · ${escapeHTML(sub)}` : ''}</span></button>`;
+function tonightItemHTML(it, sub = '', titleText = '') {
+  return `<button type="button" class="upnext-item" data-upnext="${escapeHTML(it.id)}" title="${escapeHTML(titleText || `Open details for ${it.title}`)}">${(it.backdrop || it.image) ? `<img class="${it.backdrop ? 'is-backdrop' : ''}" src="${escapeHTML(it.backdrop || it.image)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}${it.priority != null ? `<span class="upnext-pri">#${escapeHTML(String(it.priority))}</span>` : ''}<span class="upnext-name">${escapeHTML(it.title)}${sub ? ` · ${escapeHTML(sub)}` : ''}</span></button>`;
 }
 
 function tonightHTML(s) {
   const vis = s.cleanMode !== false ? { ...s, library: (s.library || []).filter(i => !i.hideInClean) } : s;
   const b = tonightBuckets(vis);
-  const row = (label, html) => html ? `<div class="tonight-bucket"><span class="tonight-label">${label}</span><div class="upnext-row">${html}</div></div>` : '';
-  const rows = [
-    row('Continue', b.continue.slice(0, 5).map(x => tonightItemHTML(x.item, `${episodeCode(x.next)} next${x.next.title ? ` ${x.next.title}` : ''}`)).join('')),
-    row('Start', b.start.slice(0, 5).map(it => tonightItemHTML(it, it.year ? `${it.year} · ${it.type === 'tv' ? 'series' : 'film'}` : '')).join('')),
-    row('One sitting', b.oneSitting.slice(0, 5).map(x => tonightItemHTML(x.item, x.episodesLeft ? `${x.episodesLeft} episode${x.episodesLeft === 1 ? '' : 's'} left` : `${x.minutes} min`)).join('')),
-    row('Almost enriched', b.finishSoon.slice(0, 5).map(x => tonightItemHTML(x.item, `${x.pending} question${x.pending === 1 ? '' : 's'} left`)).join('')),
-    row('Rewatch from memory', b.rewatchMemory.slice(0, 5).map(it => tonightItemHTML(it, it.memoryEnjoyment != null ? `memory ${it.memoryEnjoyment}` : '')).join('')),
-  ].filter(Boolean).join('');
-  return rows ? `<section class="upnext tonight" aria-label="Tonight"><div class="wall-group-head"><h2>Tonight</h2><span class="meta">pick one, watch one</span></div>${rows}</section>` : '';
+  // One deduped row: bucket priority Continue > Start > One sitting >
+  // Almost scored > Rewatch from memory; bucket label rides in the subtext.
+  const seen = new Set();
+  const entries = [];
+  const push = (label, item, sub) => {
+    if (!item || seen.has(item.id) || entries.length >= 12) return;
+    seen.add(item.id);
+    entries.push(tonightItemHTML(item, `${label} · ${sub}`, `${item.title} — ${label}: ${sub}`));
+  };
+  for (const x of b.continue.slice(0, 4)) push('Continue', x.item, `${episodeCode(x.next)} next${x.next.title ? ` ${x.next.title}` : ''}`);
+  for (const it of b.start.slice(0, 4)) push('Start', it, it.year ? `${it.year} · ${it.type === 'tv' ? 'series' : 'film'}` : (it.type === 'tv' ? 'series' : 'film'));
+  for (const x of b.oneSitting.slice(0, 4)) push('One sitting', x.item, x.episodesLeft ? `${x.episodesLeft} episode${x.episodesLeft === 1 ? '' : 's'} left` : `${x.minutes} min`);
+  for (const x of b.finishSoon.slice(0, 4)) push('Almost scored', x.item, `${x.pending} question${x.pending === 1 ? '' : 's'} left`);
+  for (const it of b.rewatchMemory.slice(0, 4)) push('Rewatch', it, it.memoryEnjoyment != null ? `memory ${it.memoryEnjoyment}` : 'from memory');
+  if (!entries.length) return '';
+  return `<section class="upnext tonight" aria-label="Tonight"><div class="wall-group-head"><h2>Tonight</h2><span class="meta">pick one, watch one</span></div><div class="upnext-row">${entries.join('')}</div></section>`;
 }
 
 export function renderWall() {

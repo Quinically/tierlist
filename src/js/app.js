@@ -4,6 +4,7 @@ import { renderWall, bindWall, setQuery, currentView, initWallPrefs, persistWall
 import { escapeHTML, STATUSES, statusLabel } from './util.js';
 import { renderYou, bindYou } from './you.js';
 import { renderRanks, bindRanks } from './ranksView.js';
+import { renderPlay, bindPlay } from './playView.js';
 import { renderEnrich, bindEnrich } from './enrich.js';
 import { renderSettings, bindSettings } from './settings.js';
 import { openDetail, closeDetail } from './detail.js';
@@ -48,7 +49,7 @@ export function toast(msg) {
 
 // #/enrich is deliberately off-nav: the one-time setup is reached from
 // Settings, the empty library, or a direct link.
-const ROUTES = { '#/wall': 'wall', '#/ranks': 'ranks', '#/you': 'you', '#/settings': 'settings', '#/enrich': 'enrich' };
+const ROUTES = { '#/wall': 'wall', '#/ranks': 'ranks', '#/you': 'you', '#/play': 'play', '#/settings': 'settings', '#/enrich': 'enrich' };
 const view = () => ROUTES[location.hash] || 'wall';
 
 function syncNav() {
@@ -125,6 +126,9 @@ export function renderMain() {
   } else if (view() === 'you') {
     main.innerHTML = renderYou();
     bindYou(main, { onOpen, toast });
+  } else if (view() === 'play') {
+    main.innerHTML = renderPlay();
+    bindPlay(main, { onOpen, toast });
   } else if (view() === 'settings') {
     main.innerHTML = renderSettings();
     bindSettings(main, { toast, rerender: renderMain });
@@ -287,7 +291,8 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === '1') location.hash = '#/wall';
   else if (e.key === '2') location.hash = '#/ranks';
   else if (e.key === '3') location.hash = '#/you';
-  else if (e.key === '4') location.hash = '#/settings';
+  else if (e.key === '4') location.hash = '#/play';
+  else if (e.key === '5') location.hash = '#/settings';
 });
 
 boot().catch(err => {

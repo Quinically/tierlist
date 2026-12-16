@@ -12,11 +12,11 @@ import {
   setEpisodeWatched, setEpisodeRating, setEpisodeNote,
   episodeCode, averageEpisodeRating, epKey,
   displaySeasons, regularSeasons, episodesByDisplaySeason, episodeGrid, epDisplaySeason, bandForScore,
-  defaultSeason, isPartiallyWatched, seasonSummaries,
+  defaultSeason, isPartiallyWatched, seasonSummaries, backfillCompletedWatched,
 } from './episodes.js';
 import { fetchAndApplyTvdbSplit } from './tvdb.js';
 import { seasonRecap, recapText } from './recap.js';
-import { fetchTmdbById, applyTmdbRecord, fetchAllSeasonEpisodes, incompleteSeasons } from './tmdb.js';
+import { fetchTmdbById, applyTmdbRecord, fetchAllSeasonEpisodes, incompleteSeasons, seasonsStale } from './tmdb.js';
 import {
   externalLinks, fetchAniListForTitle, applyAniList, isAnimeLike,
   ensureMDBListRatings, applyMDBListRatings,
@@ -511,7 +511,15 @@ function bindEpisodes(band, item, s, save) {
     const recapEl = band.querySelector('#epRecap');
     if (recapEl) {
       const recap = seasonRecap(item);
-      recapEl.innerHTML = recap ? `<details class="ep-recap"><summary>Catch-up recap</summary><pre>${escapeHTML(recapText(recap))}</pre></details>` : '';
+      const text = recap ? recapText(recap) : '';
+      const sig = `${item.id}|${text}`;
+      if (recapEl._sig !== sig) {
+        const wasOpen = recapEl.querySelector('details')?.open;
+        recapEl.innerHTML = recap ? `<details class="ep-recap"><summary>Catch-up recap</summary><pre>${escapeHTML(text)}</pre></details>` : '';
+        const det = recapEl.querySelector('details');
+        if (det && wasOpen) det.open = true;
+        recapEl._sig = sig;
+      }
     }
   }
   function refreshGridCell(ep) {
@@ -729,6 +737,7 @@ function bindEpisodes(band, item, s, save) {
       saveSoonEp();
     } else if (e.target.matches('[data-ep-note]')) {
       setEpisodeNote(item, season, number, e.target.value);
+      paintCounts();
       saveSoonEp();
     }
   });
@@ -762,11 +771,23 @@ function bindEpisodes(band, item, s, save) {
   });
   renderList();
 
+  // Completed-but-unticked shows backfill from an already-complete guide
+  // without any network (guarded inside backfillCompletedWatched).
+  if (backfillCompletedWatched(item) > 0) { save(); renderList(); }
+
   // Everything loads as soon as it can: pull the full episode guide once,
-  // cache it on the item, then it's instant forever after.
-  if (item.tmdbId && incompleteSeasons(item).length > 0) {
+  // cache it on the item, then it's instant forever after. A stale guide
+  // revalidates the show record first so grown seasons are discovered;
+  // complete seasons are never refetched either way.
+  if (item.tmdbId && (incompleteSeasons(item).length > 0 || seasonsStale(item))) {
     nextLine.textContent = 'Loading episodes from TMDB…';
-    fetchAllSeasonEpisodes(item, s)
+    (async () => {
+      if (seasonsStale(item)) {
+        const r = await fetchTmdbById(item.tmdbId, 'tv', s);
+        applyTmdbRecord(item, r);
+      }
+      return fetchAllSeasonEpisodes(item, s);
+    })()
       .then((n) => { if (n) { save(); renderList(); } })
       .catch((err) => { nextLine.textContent = `Couldn’t load episodes (${err.message}).`; });
   }
@@ -912,7 +933,7 @@ function bindDetail(drawer, item, s, onChange) {
       applyTmdbRecord(item, r);
       item.logoCheckedAt = new Date().toISOString(); // logo rides along in the same pull
       if (item.type === 'tv') {
-        await fetchAllSeasonEpisodes(item, s);
+        await fetchAllSeasonEpisodes(item, s, { force: true });
         try { await fetchAndApplyTvdbSplit(item, s); } catch { /* TVDB split re-apply is a bonus grouping */ }
       }
       save();

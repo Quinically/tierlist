@@ -41,8 +41,6 @@ export function computeTaste(state) {
   const metrics = state?.metrics || [];
   const lib = state?.library || [];
   const shares = pillarShares(state);
-  const tagLabel = new Map((state?.vtags || []).map(t => [t.id, t.label]));
-
   const overallOf = new Map(lib.map(i => [i.id, isMemory(i) ? null : itemOverall(i, metrics, shares)]));
   const rated = lib.filter(i => overallOf.get(i.id) !== null);
   const watched = lib.filter(i => isWatchedStatus(i.status) && !isMemory(i));
@@ -50,9 +48,22 @@ export function computeTaste(state) {
 
   // ---- genre DNA (Nuvio-style donut data, honest denominator) ----------
   const genreCounts = new Map();
-  for (const i of watchedWithGenres) for (const g of new Set(i.genres)) genreCounts.set(g, (genreCounts.get(g) || 0) + 1);
-  const genres = [...genreCounts.entries()]
-    .map(([name, count]) => ({ name, count, pct: watchedWithGenres.length ? Math.round((count / watchedWithGenres.length) * 100) : 0 }))
+  for (const i of watchedWithGenres) {
+    for (const g of new Set(i.genres)) {
+      if (!genreCounts.has(g)) genreCounts.set(g, { name: g, count: 0, overalls: [] });
+      const rec = genreCounts.get(g);
+      rec.count++;
+      const ov = overallOf.get(i.id);
+      if (ov !== null) rec.overalls.push(ov);
+    }
+  }
+  const genres = [...genreCounts.values()]
+    .map(g => ({
+      name: g.name, count: g.count,
+      pct: watchedWithGenres.length ? Math.round((g.count / watchedWithGenres.length) * 100) : 0,
+      rated: g.overalls.length,
+      avgOverall: avgOf(g.overalls),
+    }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
   // ---- watch time + balance ---------------------------------------------
@@ -79,13 +90,13 @@ export function computeTaste(state) {
 
   const episodesWatched = lib.reduce((a, i) => a + (isMemory(i) ? 0 : episodeProgress(i).watched), 0);
   const completed = lib.filter(i => i.status === 'completed' && !isMemory(i)).length;
-  const ongoing = lib.filter(i => ['watching', 'paused', 'scattered', 'rewatching'].includes(i.status)).length;
+  const ongoing = lib.filter(i => !isMemory(i) && ['watching', 'paused', 'scattered', 'rewatching'].includes(i.status)).length;
 
   // ---- badges (derived labels, honest thresholds) ------------------------
   const badges = [];
   if (balance.moviePct >= 35 && balance.moviePct <= 65 && watched.length >= 10) badges.push('Balanced viewer');
-  else if (balance.seriesTimePct !== null && balance.seriesTimePct >= 75) badges.push('Series-led');
-  else if (balance.movieTimePct !== null && balance.movieTimePct >= 75) badges.push('Movie-led');
+  else if (watched.length >= 10 && balance.seriesTimePct !== null && balance.seriesTimePct >= 75) badges.push('Series-led');
+  else if (watched.length >= 10 && balance.movieTimePct !== null && balance.movieTimePct >= 75) badges.push('Movie-led');
   if (minutes >= 30 * 1440) badges.push('Marathoner');
   else if (minutes >= 7 * 1440) badges.push('Long-haul watcher');
   if (episodesWatched >= 500) badges.push('Binge ready');
@@ -94,40 +105,32 @@ export function computeTaste(state) {
   if (watched.length >= 75) badges.push('Deep library');
 
   // ---- fingerprint slices (rated only; view suppresses n<5) --------------
-  const slice = (keyOf, labelOf) => {
-    const map = new Map();
-    for (const i of rated) {
-      for (const key of keyOf(i)) {
-        if (!map.has(key)) map.set(key, { key, label: labelOf(key), items: [] });
-        map.get(key).items.push(i);
-      }
-    }
-    return [...map.values()].map(({ key, label, items }) => ({
-      key, label, n: items.length,
-      avgOverall: avgOf(items.map(i => overallOf.get(i.id))),
-      love: avgOf(items.map(i => pillarBreakdown(i, metrics).love).filter(v => v !== null)),
-      craft: avgOf(items.map(i => pillarBreakdown(i, metrics).craft).filter(v => v !== null)),
-      meaning: avgOf(items.map(i => pillarBreakdown(i, metrics).meaning).filter(v => v !== null)),
-    }));
-  };
-  const decadeOf = (i) => {
+  // Pillar breakdowns computed once per rated title and reused everywhere.
+  const pillarsById = new Map(rated.map(i => [i.id, pillarBreakdown(i, metrics)]));
+  const decadeMap = new Map();
+  for (const i of rated) {
     const y = +i.year;
-    return Number.isFinite(y) && y > 0 ? `${Math.floor(y / 10) * 10}s` : null;
-  };
-  const decades = slice(i => { const d = decadeOf(i); return d ? [d] : []; }, k => k)
-    .sort((a, b) => a.key.localeCompare(b.key));
-  const eraPillars = slice(i => [i.era ? String(i.era) : ''], k => k || 'No era');
-  const tagPillars = slice(i => i.vtags || [], k => tagLabel.get(k) || k)
-    .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+    if (!Number.isFinite(y) || y <= 0) continue;
+    const label = `${Math.floor(y / 10) * 10}s`;
+    if (!decadeMap.has(label)) decadeMap.set(label, []);
+    decadeMap.get(label).push(i);
+  }
+  const decades = [...decadeMap.entries()].map(([label, items]) => ({
+    key: label, label, n: items.length,
+    avgOverall: avgOf(items.map(i => overallOf.get(i.id))),
+    love: avgOf(items.map(i => pillarsById.get(i.id).love).filter(v => v !== null)),
+    craft: avgOf(items.map(i => pillarsById.get(i.id).craft).filter(v => v !== null)),
+    meaning: avgOf(items.map(i => pillarsById.get(i.id).meaning).filter(v => v !== null)),
+  })).sort((a, b) => a.key.localeCompare(b.key));
 
-  // ---- most divisive: pillar spread, then conflicted count ---------------
+  // ---- most divisive: pillar spread >= 1.5 only, then conflicted count ---
   const divisive = rated.map(i => {
-    const p = pillarBreakdown(i, metrics);
+    const p = pillarsById.get(i.id);
     const vals = [p.love, p.craft, p.meaning].filter(v => v !== null);
     const spread = vals.length >= 2 ? round1(Math.max(...vals) - Math.min(...vals)) : null;
     const conflicted = Object.values(i.scores || {}).filter(x => typeof x === 'string' && /^c$/i.test(x)).length;
     return { item: i, overall: overallOf.get(i.id), pillars: p, spread, conflicted };
-  }).filter(x => x.spread !== null)
+  }).filter(x => x.spread !== null && x.spread >= 1.5)
     .sort((a, b) => b.spread - a.spread || b.conflicted - a.conflicted)
     .slice(0, 5);
 
@@ -147,16 +150,9 @@ export function computeTaste(state) {
 
   // ---- blind spots: genres watched often, rated rarely / harshly ---------
   const globalAvg = avgOf(rated.map(i => overallOf.get(i.id)));
-  const blindSpots = genres.map(g => {
-    const inGenre = watched.filter(i => (i.genres || []).includes(g.name));
-    const ratedInGenre = inGenre.filter(i => overallOf.get(i.id) !== null);
-    return {
-      genre: g.name,
-      watched: inGenre.length,
-      rated: ratedInGenre.length,
-      avgOverall: avgOf(ratedInGenre.map(i => overallOf.get(i.id))),
-    };
-  }).filter(b => b.watched >= 5 && (b.rated < 3 || (b.avgOverall !== null && globalAvg !== null && b.avgOverall <= globalAvg - 1)))
+  const blindSpots = genres.map(g => ({
+    genre: g.name, watched: g.count, rated: g.rated, avgOverall: g.avgOverall,
+  })).filter(b => b.watched >= 5 && (b.rated < 3 || (b.avgOverall !== null && globalAvg !== null && b.avgOverall <= globalAvg - 1)))
     .sort((a, b) => b.watched - a.watched);
 
   return {
@@ -176,7 +172,8 @@ export function computeTaste(state) {
       movieMinutes: byTypeMinutes.movie, seriesMinutes: byTypeMinutes.tv,
     },
     badges,
-    decades, eraPillars, tagPillars, divisive, presetFlips: presetFlips.slice(0, 5), blindSpots,
+    decades, divisive, presetFlips: presetFlips.slice(0, 5), blindSpots,
+    currentPresetLabel: PILLAR_PRESETS[state.pillarPreset]?.label || 'Balanced',
     globalAvg,
   };
 }
