@@ -13,7 +13,7 @@ import {
   enrichStats, enrichable, isItemEnriched, pendingMetrics, markMetricReviewed,
   ensureEnrich, isMetricReviewed, mediaKind, mediaLabel,
 } from './enrichProgress.js';
-import { itemOverall, pillarShares, parseScoreInput, applyScoreInput } from './scoring.js';
+import { itemOverall, pillarShares, effectiveOverall, parseScoreInput, applyScoreInput } from './scoring.js';
 import { openAddTitle } from './addTitle.js';
 
 // ---------------------------------------------------------------------------
@@ -467,7 +467,7 @@ function renderQuestion(s) {
   const { item, metric } = cur;
   const { q, why } = questionFor(item, metric);
   const here = itemPosition(flow, item.id);
-  const ovNow = itemOverall(item, s.metrics, pillarShares(s));
+  const ovNow = effectiveOverall(item, s.metrics, s);
   const value = scoreText(item, metric.id);
   const hasScore = value !== '';
   const reviewedBefore = isMetricReviewed(item, metric.id);
@@ -547,7 +547,7 @@ function renderItemDone(s) {
   const { item } = done;
   const skipped = !!flow.skipped;
   const p = flowProgress(s);
-  const ov = itemOverall(item, s.metrics, pillarShares(s));
+  const ov = effectiveOverall(item, s.metrics, s);
   const hasNext = flow.index < flow.flat.length;
   const counts = flow.review
     ? `<strong>${p.done} of ${p.total}</strong> titles reviewed in this pass`

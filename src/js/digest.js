@@ -5,17 +5,18 @@
 // excluded writing. Foggy/forgot titles appear as titles + from-memory
 // enjoyment only — never with an invented Overall.
 import { buildExportDoc } from './exportOptions.js';
-import { itemOverall, pillarBreakdown, pillarShares, PILLAR_PRESETS } from './scoring.js';
+import { itemOverall, pillarBreakdown, pillarShares, effectiveOverall, givenOverall, PILLAR_PRESETS } from './scoring.js';
 import { computeInsights } from './insights.js';
 import { computeTaste } from './taste.js';
 import { buildWrapped } from './wrapped.js';
 
-const slim = (i, metrics, shares) => ({
+const slim = (i, metrics, state) => ({
   title: i.title,
   year: i.year || null,
   type: i.type || null,
   status: i.status || null,
-  overall: itemOverall(i, metrics, shares),
+  overall: effectiveOverall(i, metrics, state),
+  given: givenOverall(i),
   pillars: pillarBreakdown(i, metrics),
   genres: i.genres || [],
   ...(i.review ? { review: i.review } : {}),
@@ -30,13 +31,12 @@ export function buildDigest(state, exportOpts = null) {
   const clean = buildExportDoc(state, normalizeOpts(exportOpts));
   if (!clean) return null;
   const metrics = clean.metrics || [];
-  const shares = pillarShares(clean);
   const lib = clean.library || [];
   const isMemory = (i) => !!(i.foggy || i.forgot);
 
   const rated = lib
     .filter(i => !isMemory(i))
-    .map(i => ({ item: i, overall: itemOverall(i, metrics, shares) }))
+    .map(i => ({ item: i, overall: effectiveOverall(i, metrics, clean) }))
     .filter(x => x.overall !== null)
     .sort((a, b) => b.overall - a.overall);
 
@@ -68,8 +68,8 @@ export function buildDigest(state, exportOpts = null) {
     metricProfile: insights.metricProfile.map(m => ({
       name: m.name, pillar: m.pillar, weight: m.weight, avg: m.avg, scored: m.scored, blank: m.blank, conflicted: m.conflicted,
     })),
-    topRated: rated.slice(0, 10).map(x => slim(x.item, metrics, shares)),
-    bottomRated: [...rated].sort((a, b) => a.overall - b.overall).slice(0, 5).map(x => slim(x.item, metrics, shares)),
+    topRated: rated.slice(0, 10).map(x => slim(x.item, metrics, clean)),
+    bottomRated: [...rated].sort((a, b) => a.overall - b.overall).slice(0, 5).map(x => slim(x.item, metrics, clean)),
     planningTotal: lib.filter(i => i.status === 'planning').length,
     planning: lib.filter(i => i.status === 'planning').slice(0, 50).map(i => ({ title: i.title, year: i.year || null, type: i.type || null, watchNext: !!i.watchNext })),
     memoryTotal: lib.filter(isMemory).length,

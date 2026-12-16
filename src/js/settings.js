@@ -2,7 +2,7 @@
 import { getState, saveSoon, exportDoc, importDoc, clearAll, isApiUp, dataFilePath } from './store.js';
 import { blankStore, cleanEpisodeBands, defaultEpisodeBands, normalizeStore } from './migrate.js';
 import { tagUseCounts, renameTag, recolorTag, mergeTag, deleteTag } from './tags.js';
-import { PILLAR_PRESETS, pillarShares, itemOverall } from './scoring.js';
+import { PILLAR_PRESETS, pillarShares, itemOverall, effectiveOverall } from './scoring.js';
 import {
   fetchMDBListAll, fetchMDBListLastActivities, normalizeMDBListWatchlist,
   normalizeMDBListWatched, normalizeMDBListRatings, normalizeMDBListUpNext,
@@ -10,7 +10,6 @@ import {
 } from './integrations.js';
 import { episodeProgress, nextUnwatched, episodeCode } from './episodes.js';
 import { enrichStats } from './enrichProgress.js';
-import { compareLibraries } from './compare.js';
 import { buildDigestPrompt } from './digest.js';
 
 // Spreadsheet-friendly snapshot of the whole library (JSON backup stays canonical).
@@ -24,7 +23,7 @@ export function buildCSV(state) {
   const metrics = state.metrics || [];
   const head = ['Title', 'Year', 'Type', 'Status', 'Era', 'Category', 'Rating', 'Overall', 'MemoryEnjoyment', 'Foggy', 'Forgot', 'Progress', 'Started', 'Finished', 'Tags', 'AltTitles', 'Note', 'Review', ...metrics.map(m => `Score_${m.name}`), 'EpisodesWatched', 'EpisodesRated', 'NextEpisode'];
   const rows = (state.library || []).map(it => {
-    const ov = itemOverall(it, metrics, pillarShares(state));
+    const ov = effectiveOverall(it, metrics, state);
     const base = [
       it.title, it.year, it.type, it.status, it.era, it.category, it.rating,
       ov === null ? '' : ov.toFixed(1),
@@ -44,24 +43,6 @@ export function buildCSV(state) {
   return [head, ...rows].map(r => r.map(esc).join(',')).join('\n') + '\n';
 }
 import { escapeHTML, fireViewRefresh } from './util.js';
-
-function compareResultsHTML(cmp) {
-  const fmt = (n) => (n === null || n === undefined ? '—' : (+n).toFixed(1));
-  const section = (title, rows, render) => rows.length ? `<h4 class="you-sub">${title}</h4><ul class="you-list">${rows.map(render).join('')}</ul>` : '';
-  const n = cmp.counts.paired;
-  const pearsonNote = cmp.pearson === null
-    ? '— (needs 2+ shared rated titles)'
-    : `${cmp.pearson.toFixed(2)} over n=${n} shared rated titles${n < 10 ? ' — small sample, read with care' : ''}`;
-  return `
-    <p><strong>${n}</strong> titles rated by both · you rated ${cmp.counts.mineRated} · they rated ${cmp.counts.theirsRated}</p>
-    <p class="you-meta export-note">Agreement (Pearson on Overall, shared titles only): <strong>${pearsonNote}</strong> · mean absolute difference ${cmp.meanAbsDiff === null ? '—' : cmp.meanAbsDiff.toFixed(2)} points</p>
-    ${n === 0 ? '<p class="you-meta export-note">No titles are rated by both of you yet — the lists below are the rated titles only on each side.</p>' : ''}
-    ${section('Biggest disagreements', cmp.divergences, p => `<li><strong>${escapeHTML(p.mine.title)}</strong> <span class="you-meta export-note">you ${fmt(p.myOverall)} (love ${fmt(p.myPillars.love)} · craft ${fmt(p.myPillars.craft)} · meaning ${fmt(p.myPillars.meaning)}) · them ${fmt(p.theirOverall)} (love ${fmt(p.theirPillars.love)} · craft ${fmt(p.theirPillars.craft)} · meaning ${fmt(p.theirPillars.meaning)})</span></li>`)}
-    ${section('Loved by both (S/A on both sides)', cmp.commonTop, p => `<li><strong>${escapeHTML(p.mine.title)}</strong> <span class="you-meta">${fmt(p.myOverall)} · them ${fmt(p.theirOverall)}</span></li>`)}
-    ${section('Only you rated', cmp.onlyMineRated.slice(0, 10), x => `<li>${escapeHTML(x.item.title)} <span class="you-meta">${fmt(x.overall)}</span></li>`)}
-    ${section('Only they rated', cmp.onlyTheirsRated.slice(0, 10), x => `<li>${escapeHTML(x.item.title)} <span class="you-meta">${fmt(x.overall)}</span></li>`)}
-    <div class="panel-actions" style="margin-top:10px"><button class="btn-link" type="button" id="compareClear">clear comparison</button></div>`;
-}
 
 export function renderSettings() {
   const s = getState();
@@ -86,6 +67,8 @@ export function renderSettings() {
           <label class="export-opt"><input type="checkbox" id="exportReviews" checked /> <span>Reviews</span></label>
           <label class="export-opt"><input type="checkbox" id="exportNotes" checked /> <span>One-liners</span></label>
           <label class="export-opt"><input type="checkbox" id="exportUnclean" checked /> <span>Unclean titles</span></label>
+          <label class="export-opt"><input type="checkbox" id="exportScores" checked /> <span>Scores</span></label>
+          <label class="export-opt"><input type="checkbox" id="exportEpisodes" checked /> <span>Episodes &amp; frames</span></label>
           <button class="btn-link" type="button" id="exportIncludeAll">Include all</button>
         </div>
         <p class="you-meta export-note" style="margin-top:6px">Untick to leave your writing out of the exported copy — for sharing a library or building an AI prompt. Your library always keeps everything; only the download changes. Exports never include your API keys — paste them again after restoring on another machine.</p>
@@ -228,16 +211,6 @@ export function renderSettings() {
         <p class="you-meta" style="margin-top:8px">The digest prompt excludes reviews and one-liners by default and never contains API keys.</p>
       </section>
 
-      <section class="panel">
-        <h2>Compare with a friend</h2>
-        <p>Pick a friend&rsquo;s exported tierlist JSON (from their Settings → Export). Read-only: nothing is merged into your library. Agreement is measured on titles you have <em>both</em> rated; foggy/forgot titles never pair up on either side.</p>
-        <input type="file" id="compareFile" accept="application/json,.json" hidden />
-        <div class="panel-actions">
-          <button class="btn btn-soft" id="comparePick">Compare with their export…</button>
-        </div>
-        <div id="compareBox" role="region" aria-label="Comparison results" hidden style="margin-top:12px"></div>
-      </section>
-
       <section class="panel" id="episodeBandsPanel">
         <h2>Episode grid bands — colours &amp; labels</h2>
         <p>The coloured keys in the episode <strong>Grid</strong> view (in any series' details). Each band colours your episode scores at or above its minimum; the lowest band catches everything below it. Rename, recolour, retune the thresholds — the grid, legend and your stats update instantly. This is display only: bands never touch your Overall or any score.</p>
@@ -312,11 +285,13 @@ export function bindSettings(root, { toast, rerender }) {
     includeReviews: !!root.querySelector('#exportReviews')?.checked,
     includeNotes: !!root.querySelector('#exportNotes')?.checked,
     includeUncleanTitles: !!root.querySelector('#exportUnclean')?.checked,
+    includeScores: !!root.querySelector('#exportScores')?.checked,
+    includeEpisodes: !!root.querySelector('#exportEpisodes')?.checked,
   });
-  const sharedSuffix = (o) => (o.includeReviews && o.includeNotes && o.includeUncleanTitles ? '' : '-shared');
-  const leftOut = (o) => [!o.includeReviews && 'reviews', !o.includeNotes && 'one-liners', !o.includeUncleanTitles && 'unclean titles'].filter(Boolean).join(' + ');
+  const sharedSuffix = (o) => (o.includeReviews && o.includeNotes && o.includeUncleanTitles && o.includeScores && o.includeEpisodes ? '' : '-shared');
+  const leftOut = (o) => [!o.includeReviews && 'reviews', !o.includeNotes && 'one-liners', !o.includeUncleanTitles && 'unclean titles', !o.includeScores && 'scores', !o.includeEpisodes && 'episodes & frames'].filter(Boolean).join(' + ');
   root.querySelector('#exportIncludeAll')?.addEventListener('click', () => {
-    for (const id of ['#exportReviews', '#exportNotes', '#exportUnclean']) {
+    for (const id of ['#exportReviews', '#exportNotes', '#exportUnclean', '#exportScores', '#exportEpisodes']) {
       const el = root.querySelector(id);
       if (el) el.checked = true;
     }
@@ -670,23 +645,6 @@ export function bindSettings(root, { toast, rerender }) {
       toast(ok ? 'Digest prompt copied — paste it to your AI agent' : 'Copy failed — open the console to grab the prompt');
       if (!ok) console.log(built.prompt);
     }
-  });
-
-  const compareFile = root.querySelector('#compareFile');
-  root.querySelector('#comparePick')?.addEventListener('click', () => compareFile?.click());
-  compareFile?.addEventListener('change', async () => {
-    const f = compareFile.files?.[0];
-    compareFile.value = '';
-    if (!f) return;
-    let theirs;
-    try { theirs = normalizeStore(JSON.parse(await f.text())); }
-    catch { return toast('That file isn’t a tierlist export.'); }
-    const box = root.querySelector('#compareBox');
-    if (!box) return;
-    box.innerHTML = compareResultsHTML(compareLibraries(s, theirs));
-    box.hidden = false;
-    box.querySelector('#compareClear')?.addEventListener('click', () => { box.innerHTML = ''; box.hidden = true; });
-    toast('Compared — nothing was merged into your library');
   });
 
   const setTheme = (t) => { document.documentElement.dataset.theme = t; s.theme = t; saveSoon(); syncThemeIcon(t); };

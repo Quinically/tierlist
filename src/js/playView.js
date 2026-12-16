@@ -4,19 +4,18 @@
 // through the same applyScoreInput + markMetricReviewed paths detail uses.
 import { getState, saveSoon } from './store.js';
 import { escapeHTML } from './util.js';
-import { applyScoreInput, effWeight, PILLAR_PRESETS } from './scoring.js';
+import { applyScoreInput, effWeight, effectiveOverall, givenOverall, formatGiven } from './scoring.js';
 import { markMetricReviewed } from './enrichProgress.js';
-import { seanceDeck, seanceTruth, cDocketQueue, gauntletDeck } from './play.js';
+import { seanceDeck, seanceTruth, cDocketQueue } from './play.js';
 
 const MODE_KEY = 'tierlist.play.mode';
 let mode = (() => {
-  try { return ['seance', 'docket', 'gauntlet'].includes(localStorage.getItem(MODE_KEY)) ? localStorage.getItem(MODE_KEY) : 'seance'; }
+  try { return ['seance', 'docket'].includes(localStorage.getItem(MODE_KEY)) ? localStorage.getItem(MODE_KEY) : 'seance'; }
   catch { return 'seance'; }
 })();
 const today = () => new Date().toISOString().slice(0, 10);
 let seance = null;
 let docketSkipped = new Set();
-let gauntlet = null;
 
 const fmt = (n) => (n === null || n === undefined ? '—' : (+n).toFixed(1));
 function visState(state) {
@@ -31,14 +30,6 @@ function ensureSeance(s) {
   }
   return seance;
 }
-function ensureGauntlet(s) {
-  const date = today();
-  if (!gauntlet || gauntlet.date !== date) {
-    gauntlet = { date, deck: gauntletDeck(s, date), index: 0, picked: null, correct: 0, answered: 0 };
-  }
-  return gauntlet;
-}
-
 function seanceHTML(s) {
   const g = ensureSeance(s);
   const byId = new Map((s.library || []).map(i => [i.id, i]));
@@ -96,11 +87,14 @@ function docketHTML(s) {
         <p class="you-lede">You marked <strong>${escapeHTML(metric.name)}</strong> conflicted (×${escapeHTML(String(effWeight(item, metric)))})${item.note ? ` — “${escapeHTML(item.note)}”` : ''}</p>
         ${item.review ? `<p class="docket-review">${escapeHTML(item.review.slice(0, 240))}${item.review.length > 240 ? '…' : ''}</p>` : ''}
         <p class="you-meta export-note">Everything else on this title: ${escapeHTML(others)}</p>
+        <p class="docket-scores">Measured <strong>${fmt(effectiveOverall(item, s.metrics, s))}</strong> · Given <strong>${givenOverall(item) === null ? '—' : fmt(givenOverall(item))}</strong> <span class="you-meta">— your gut overall, side by side with the computed one</span></p>
       </div>
     </div>
     <div class="panel-actions">
       <input id="docketScore" type="text" inputmode="decimal" placeholder="0–10" aria-label="Score for ${escapeHTML(metric.name)}" style="width:84px">
       <button class="btn btn-primary" type="button" id="docketSet">Rule: set score</button>
+      <input id="docketGiven" type="text" inputmode="decimal" placeholder="Given 0–10" aria-label="Your given overall score" style="width:104px">
+      <button class="btn btn-soft" type="button" id="docketGivenSet">Set Given</button>
       <button class="btn btn-soft" type="button" id="docketKeep">Keep c — on purpose</button>
       <button class="btn btn-soft" type="button" id="docketBlank">Blank — not attempted</button>
       <button class="btn-link" type="button" id="docketSkip">Skip</button>
@@ -109,39 +103,13 @@ function docketHTML(s) {
   </section>`;
 }
 
-function gauntletHTML(s) {
-  const g = ensureGauntlet(s);
-  const card = g.deck[g.index];
-  if (!g.deck.length) return `<section class="panel play-card"><h2>Preset Gauntlet</h2><p class="you-lede">No title with all three pillars scored disagrees with itself by 1.5+ yet — score Enjoyment, a craft metric, and Impact on a few titles and the Gauntlet deals itself.</p></section>`;
-  if (!card || g.index >= g.deck.length) {
-    return `<section class="panel play-card"><h2>Preset Gauntlet</h2><p class="you-lede">Deck complete — <strong>${g.correct} of ${g.answered}</strong> philosophies called right.</p><div class="panel-actions"><button class="btn btn-soft" type="button" data-gauntlet-restart>Restart today’s deck</button><a class="btn btn-soft" href="#/ranks">Ranks</a></div></section>`;
-  }
-  const { item, scores, bestPresetId } = card;
-  const presets = ['heart', 'critics', 'meaning', 'balanced'];
-  return `<section class="panel play-card">
-    <div class="play-head"><h2>Preset Gauntlet</h2><span class="you-meta">card ${g.index + 1} of ${g.deck.length} · ${g.correct}/${g.answered} called right</span></div>
-    <div class="docket-top">
-      ${item.image ? `<img class="docket-poster" src="${escapeHTML(item.image)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}
-      <div><h3 class="docket-title">${escapeHTML(item.title)}</h3>
-      <p class="you-lede">Under which preset does this title score highest? Your scores don’t change either way — only the philosophy does.</p></div>
-    </div>
-    ${g.picked ? `
-      <div class="gauntlet-bars">${presets.map(id => `<div class="genre-row"><span class="genre-name">${escapeHTML(PILLAR_PRESETS[id].label)}${id === bestPresetId ? ' ★' : ''}</span><span class="bar"><span class="bar-fill${id === bestPresetId ? '' : ' dim'}" style="width:${scores[id] * 10}%"></span></span><span class="genre-meta">${fmt(scores[id])}</span></div>`).join('')}</div>
-      <p class="you-meta export-note">${g.picked === bestPresetId ? 'Called right.' : `Not quite — ${escapeHTML(PILLAR_PRESETS[bestPresetId].label)} inflates it most.`}</p>
-      <div class="panel-actions"><button class="btn btn-soft" type="button" data-open="${escapeHTML(item.id)}">Open details</button><button class="btn btn-primary" type="button" data-gauntlet-next>${g.index + 1 >= g.deck.length ? 'Finish deck' : 'Next card →'}</button></div>` : `
-      <div class="panel-actions seance-cats" role="group" aria-label="Which preset scores this title highest?">
-        ${presets.map(id => `<button type="button" class="btn btn-soft" data-gauntlet-pick="${id}">${escapeHTML(PILLAR_PRESETS[id].label)}</button>`).join('')}
-      </div>`}
-  </section>`;
-}
-
 export function renderPlay(state = getState()) {
   const s = visState(state);
-  const tabs = [['seance', 'The Séance'], ['docket', 'The c Docket'], ['gauntlet', 'Preset Gauntlet']]
+  const tabs = [['seance', 'The Séance'], ['docket', 'The c Docket']]
     .map(([id, label]) => `<button type="button" class="btn ${mode === id ? 'btn-primary' : 'btn-soft'}" data-play-mode="${id}" aria-pressed="${mode === id}">${label}</button>`).join('');
-  const body = mode === 'docket' ? docketHTML(s) : mode === 'gauntlet' ? gauntletHTML(s) : seanceHTML(s);
+  const body = mode === 'docket' ? docketHTML(s) : seanceHTML(s);
   return `<div class="masthead"><div><h1>Play</h1></div>
-    <div class="masthead-stats"><div class="stat"><div class="k">Mode</div><div class="v">${mode === 'seance' ? 'Séance' : mode === 'docket' ? 'c Docket' : 'Gauntlet'}</div></div></div></div>
+    <div class="masthead-stats"><div class="stat"><div class="k">Mode</div><div class="v">${mode === 'docket' ? 'c Docket' : 'Séance'}</div></div></div></div>
     <div class="panel-actions rank-tabs" role="group" aria-label="Play mode">${tabs}</div>
     ${body}
     <p class="you-meta export-note play-foot">Games over your own data. Guesses live only in this tab; the only writes are verdicts you click in the c Docket. Memory-lane titles are never scored by a game — the Séance only asks you to recognize them.</p>`;
@@ -207,21 +175,21 @@ export function bindPlay(root, { onOpen, toast } = {}) {
       toast?.('Verdict saved');
       rerender();
     });
+    root.querySelector('#docketGivenSet')?.addEventListener('click', () => {
+      const raw = (root.querySelector('#docketGiven')?.value || '').trim();
+      const item = fresh();
+      if (!raw) { item.rating = ''; }
+      else {
+        const n = +raw.replace(/\/\s*10$/, '');
+        if (!Number.isFinite(n) || n < 0 || n > 10) return toast?.('Given needs a number 0–10 (blank clears it).');
+        item.rating = formatGiven(n);
+      }
+      saveSoon();
+      toast?.('Given saved');
+      rerender();
+    });
     root.querySelector('#docketKeep')?.addEventListener('click', () => rule(() => {}));
     root.querySelector('#docketBlank')?.addEventListener('click', () => rule(item => applyScoreInput(item, cur.metric.id, '')));
     root.querySelector('#docketSkip')?.addEventListener('click', () => { docketSkipped.add(`${cur.item.id}:${cur.metric.id}`); rerender(); });
   }
-
-  // Preset Gauntlet
-  const gg = ensureGauntlet(s0);
-  root.querySelectorAll('[data-gauntlet-pick]').forEach(b => b.addEventListener('click', () => {
-    const card = gg.deck[gg.index];
-    if (!card) return;
-    gg.picked = b.dataset.gauntletPick;
-    gg.answered++;
-    if (gg.picked === card.bestPresetId) gg.correct++;
-    rerender();
-  }));
-  root.querySelector('[data-gauntlet-next]')?.addEventListener('click', () => { gg.index++; gg.picked = null; rerender(); });
-  root.querySelector('[data-gauntlet-restart]')?.addEventListener('click', () => { gauntlet = null; rerender(); });
 }

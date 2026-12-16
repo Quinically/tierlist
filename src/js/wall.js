@@ -1,6 +1,6 @@
 // wall.js — the poster wall. Posters first, your numbers on top.
 import { getState, saveSoon } from './store.js';
-import { itemOverall, pillarShares } from './scoring.js';
+import { itemOverall, pillarShares, effectiveOverall } from './scoring.js';
 import { escapeHTML, normTitle, statusLabel, setViewRefresh, searchHaystack, STATUSES } from './util.js';
 import { nextUnwatched, episodeProgress, episodeCode } from './episodes.js';
 import { tonightBuckets } from './tonight.js';
@@ -59,7 +59,7 @@ function matches(item) {
 }
 
 function sortItems(items) {
-  const ov = (it) => { const st = getState(); return itemOverall(it, st.metrics, pillarShares(st)); };
+  const ov = (it) => { const st = getState(); return effectiveOverall(it, st.metrics, st); };
   const arr = [...items];
   if (view.sort === 'era') {
     const phases = getState().phases || [];
@@ -79,7 +79,7 @@ function sortItems(items) {
 
 function cardHTML(item, index) {
   const s = getState();
-  const ov = itemOverall(item, s.metrics, pillarShares(s));
+  const ov = effectiveOverall(item, s.metrics, s);
   const status = item.status;
   const tagObjs = (item.vtags || []).map(id => s.vtags.find(v => v.id === id)).filter(Boolean);
   const tagLabels = tagObjs.map(t => t.label);
@@ -135,7 +135,7 @@ function cardHTML(item, index) {
 
 function groupedHTML(items, s) {
   if (view.group === 'none') return `<div class="wall${view.tagMode ? ' tagging' : ''}" data-density="${escapeHTML(view.density)}">${items.map((it, idx) => cardHTML(it, idx)).join('')}</div>`;
-  const ovOf = (it) => itemOverall(it, s.metrics, pillarShares(s));
+  const ovOf = (it) => effectiveOverall(it, s.metrics, s);
   let order, keyOf, labelOf;
   if (view.group === 'era') {
     const phaseCodes = [...new Set((s.phases || []).map(p => String(p.code || '')))];
@@ -204,9 +204,9 @@ export function renderWall() {
   initWallPrefs(s);
   if (s.posterDensity && ['s', 'm', 'l'].includes(s.posterDensity)) view.density = s.posterDensity;
   const items = s.library;
-  const scored = items.filter(i => itemOverall(i, s.metrics, pillarShares(s)) !== null).length;
+  const scored = items.filter(i => effectiveOverall(i, s.metrics, s) !== null).length;
   const avg = (() => {
-    const ovs = items.map(i => itemOverall(i, s.metrics, pillarShares(s))).filter(v => v !== null);
+    const ovs = items.map(i => effectiveOverall(i, s.metrics, s)).filter(v => v !== null);
     return ovs.length ? (ovs.reduce((a, b) => a + b, 0) / ovs.length).toFixed(1) : '—';
   })();
   const visible = sortItems(items.filter(matches));

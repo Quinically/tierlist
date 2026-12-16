@@ -7,6 +7,8 @@
 //   includeReviews       — item.review (the long review).       default true
 //   includeNotes         — item.note (the one-liner).           default true
 //   includeUncleanTitles — titles flagged hideInClean           default true
+//   includeScores        — metric scores, Given rating, externals default true
+//   includeEpisodes      — episode data + frames lists          default true
 // Excluded fields are deleted from the copy (normalizeStore backfills '' on
 // import) and excluded unclean titles are dropped from it entirely. Episode
 // notes are writing too, so they strip with the one-liners toggle; episode
@@ -25,9 +27,20 @@ export function buildExportDoc(state, options = null) {
     const includeReviews = options.includeReviews !== false;
     const includeNotes = options.includeNotes !== false;
     const includeUncleanTitles = options.includeUncleanTitles !== false;
+    const includeScores = options.includeScores !== false;
+    const includeEpisodes = options.includeEpisodes !== false;
     if (!includeUncleanTitles) doc.library = (doc.library || []).filter(i => !i.hideInClean);
     for (const item of doc.library || []) {
       if (!includeReviews) delete item.review;
+      if (!includeScores) {
+        delete item.scores; delete item.weights; delete item.rating;
+        delete item.mdblistRating; delete item.mdblistState;
+        delete item.externalRatings; delete item.anilist; delete item.tmdbVote;
+      }
+      if (!includeEpisodes) {
+        item.episodes = {}; item.seasons = []; item.nextEpisode = null;
+        item.screenshots = []; delete item.frameMeta; delete item.frameTags;
+      }
       if (!includeNotes) {
         delete item.note;
         for (const ep of Object.values(item.episodes || {})) if (ep) delete ep.note;
@@ -50,7 +63,7 @@ export function buildExportDoc(state, options = null) {
     // and purges them from the live store, but be/delete-defensive here too.
     for (const k of ['traktClientId', 'traktClientSecret', 'traktAccessToken', 'traktRefreshToken', 'traktTokenExpiry', 'mdblistApiKey', 'tvdbApiKey', 'tvdbPin', 'aioStreamsBase']) delete doc[k];
     for (const k of Object.keys(doc)) if (/secret|token/i.test(k)) delete doc[k];
-    doc.exportedWith = { reviews: includeReviews, notes: includeNotes, uncleanTitles: includeUncleanTitles, secretsRedacted: true };
+    doc.exportedWith = { reviews: includeReviews, notes: includeNotes, uncleanTitles: includeUncleanTitles, scores: includeScores, episodes: includeEpisodes, secretsRedacted: true };
   }
   return doc;
 }

@@ -1,7 +1,7 @@
 // detail.js — the modal. Three columns: the poster, your scores, your words. Autosaves.
 import { getState, saveSoon } from './store.js';
 import {
-  itemOverall, pillarBreakdown, applyScoreInput, pillarShares, effWeight,
+  itemOverall, pillarBreakdown, applyScoreInput, pillarShares, effectiveOverall, givenOverall, formatGiven, parseRatingNumber, PILLAR_PRESETS, effWeight,
 } from './scoring.js';
 import { escapeHTML, STATUSES } from './util.js';
 import { uid, defaultEpisodeBands } from './migrate.js';
@@ -16,6 +16,8 @@ import {
 } from './episodes.js';
 import { fetchAndApplyTvdbSplit } from './tvdb.js';
 import { seasonRecap, recapText } from './recap.js';
+import { suggestFocusMetrics, metricIdsFromNames } from './focus.js';
+import { fetchOpenRouterText } from './openrouter.js';
 import { fetchTmdbById, applyTmdbRecord, fetchAllSeasonEpisodes, incompleteSeasons, seasonsStale } from './tmdb.js';
 import {
   externalLinks, fetchAniListForTitle, applyAniList, isAnimeLike,
@@ -215,7 +217,7 @@ const CATEGORIES = [
 
 function detailHTML(item, s) {
   const heroBg = item.backdrop || item.image || '';
-  const ov = itemOverall(item, s.metrics, pillarShares(s));
+  const ov = effectiveOverall(item, s.metrics, s);
   const pillars = pillarBreakdown(item, s.metrics);
   const metrics = s.metrics;
   const ejId = metrics.find(m => (m.name || '').toLowerCase() === 'enjoyment')?.id;
@@ -269,6 +271,9 @@ function detailHTML(item, s) {
           <div class="pillar"><b id="pillCraft">${pillars.craft ?? '—'}</b>craft</div>
           <div class="pillar"><b id="pillMean">${pillars.meaning ?? '—'}</b>meaning</div>
         </div>
+        ${item.foggy || item.forgot
+          ? '<div class="given-row"><span class="given-label">Given</span><span class="you-meta">— memory lane</span></div>'
+          : `<div class="given-row"><label class="given-label" for="givenInput">Given</label><input id="givenInput" class="given-input" type="text" inputmode="decimal" autocomplete="off" value="${givenOverall(item) === null ? '' : givenOverall(item)}" placeholder="your gut 0–10" aria-label="Your given overall score, out of 10"></div>`}
       </div>
     </div>
     </div>
@@ -291,7 +296,26 @@ function detailHTML(item, s) {
               </div>`;
           }).join('')}
         </div>
-        <p class="overall-cap" style="margin-top:12px;max-width:none">Blanks never count, <strong>c</strong> = conflicted. Weights live in Settings → Metrics &amp; weights.</p>
+        <p class="overall-cap" style="margin-top:12px;max-width:none">Blanks never count, <strong>c</strong> = conflicted. Weights live in Settings → Metrics &amp; weights. <strong>Measured</strong> (above) is computed; <strong>Given</strong> is your own gut overall — they’re allowed to disagree.</p>
+        <h3 style="margin-top:20px">Focus &amp; preset</h3>
+        <p class="you-meta export-note">Focus metrics define this title: Measured is capped at the lowest focus score + 2, so a defining metric at 4 can’t hide behind perfect everything-else scores. The preset picks this title’s pillar shares instead of the global one.</p>
+        <div class="field-row">
+          <div class="field">
+            <label for="fPreset">Preset for this title</label>
+            <select id="fPreset">
+              <option value="" ${!item.presetId ? 'selected' : ''}>Use global (${escapeHTML(PILLAR_PRESETS[s.pillarPreset]?.label || 'Balanced')})</option>
+              ${['balanced', 'heart', 'critics', 'meaning'].map(id => `<option value="${id}" ${item.presetId === id ? 'selected' : ''}>${escapeHTML(PILLAR_PRESETS[id].label)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="focus-chips" role="group" aria-label="Focus metrics for this title">
+          ${metrics.map(m => `<button type="button" class="focus-chip" data-focus="${escapeHTML(m.id)}" aria-pressed="${(item.focusMetrics || []).includes(m.id)}">${escapeHTML(m.name)}</button>`).join('')}
+        </div>
+        <div class="panel-actions" style="margin-top:8px">
+          <button class="btn btn-soft btn-sm" type="button" id="focusSuggestLocal">Suggest from genres</button>
+          ${s.integrations?.openrouter?.apiKey ? '<button class="btn btn-soft btn-sm" type="button" id="focusSuggestAi">Suggest with AI</button>' : ''}
+        </div>
+        <p class="you-meta export-note" id="focusNote"></p>
         <h3 style="margin-top:20px">Details</h3>
         <div class="field-row">
           <div class="field">
@@ -798,7 +822,7 @@ function bindDetail(drawer, item, s, onChange) {
   const changed = onChange || (() => {});
   const save = () => { saveSoon(); changed(); };
   const repaintOverall = () => {
-    const ov = itemOverall(item, s.metrics, pillarShares(s));
+    const ov = effectiveOverall(item, s.metrics, s);
     const p = pillarBreakdown(item, s.metrics);
     const numEl = drawer.querySelector('#ovNum');
     numEl.textContent = ov === null ? (item.foggy || item.forgot ? 'memory lane' : 'unscored') : ov.toFixed(1);
@@ -809,6 +833,75 @@ function bindDetail(drawer, item, s, onChange) {
     drawer.querySelector('#pillCraft').textContent = p.craft ?? '—';
     drawer.querySelector('#pillMean').textContent = p.meaning ?? '—';
   };
+
+  // Given overall: the owner's gut score, stored as "9.5/10" in item.rating.
+  const givenInput = drawer.querySelector('#givenInput');
+  givenInput?.addEventListener('change', () => {
+    const raw = givenInput.value.trim();
+    if (!raw) { item.rating = ''; save(); return; }
+    const n = parseRatingNumber(raw);
+    if (n === null) { givenInput.value = givenOverall(item) === null ? '' : givenOverall(item); return; }
+    item.rating = formatGiven(n);
+    givenInput.value = n;
+    save();
+  });
+
+  // Focus & preset: per-title preset shares + focus metrics gating Measured.
+  const paintFocusChips = () => {
+    drawer.querySelectorAll('[data-focus]').forEach(b => b.setAttribute('aria-pressed', String((item.focusMetrics || []).includes(b.dataset.focus))));
+  };
+  drawer.querySelector('#fPreset')?.addEventListener('change', (e) => {
+    item.presetId = e.target.value;
+    save();
+    repaintOverall();
+  });
+  drawer.querySelectorAll('[data-focus]').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.focus;
+    item.focusMetrics = item.focusMetrics || [];
+    item.focusMetrics = item.focusMetrics.includes(id)
+      ? item.focusMetrics.filter(x => x !== id)
+      : [...item.focusMetrics, id];
+    paintFocusChips();
+    save();
+    repaintOverall();
+  }));
+  const applyFocus = (ids, note) => {
+    item.focusMetrics = ids;
+    paintFocusChips();
+    save();
+    repaintOverall();
+    const n = drawer.querySelector('#focusNote');
+    if (n) n.textContent = note;
+  };
+  drawer.querySelector('#focusSuggestLocal')?.addEventListener('click', () => {
+    const ids = suggestFocusMetrics(item, s.metrics);
+    applyFocus(ids, ids.length
+      ? `Suggested from genres: ${ids.map(id => s.metrics.find(m => m.id === id)?.name).filter(Boolean).join(', ')} — untick anything that’s wrong.`
+      : 'No genre cues matched a metric — tick the defining ones yourself.');
+  });
+  drawer.querySelector('#focusSuggestAi')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const note = drawer.querySelector('#focusNote');
+    btn.disabled = true;
+    if (note) note.textContent = 'Asking AI…';
+    try {
+      const payload = {
+        title: item.title, genres: item.genres || [], category: item.category || '', type: item.type,
+        scores: Object.fromEntries((s.metrics || []).map(m => [m.name, item.scores?.[m.id] ?? null])),
+      };
+      const text = await fetchOpenRouterText({
+        apiKey: s.integrations?.openrouter?.apiKey,
+        model: s.integrations?.openrouter?.model,
+        prompt: `Pick up to 3 metrics from this list that define this title — the ones it would fail as itself if they were low: ${JSON.stringify((s.metrics || []).map(m => m.name))}\n\n${JSON.stringify(payload)}\n\nReply with ONLY a JSON array of metric names.`,
+        system: 'You reply with only a JSON array of metric names from the supplied list.',
+      });
+      const m = text.match(/\[[^\]]*\]/);
+      const ids = metricIdsFromNames(m ? JSON.parse(m[0]) : [], s.metrics);
+      applyFocus(ids, ids.length ? 'AI suggested — untick anything that’s wrong.' : 'AI suggested nothing usable — tick the defining metrics yourself.');
+    } catch (err) {
+      if (note) note.textContent = `AI suggestion failed (${err.message}) — genre suggestion and manual ticks still work.`;
+    } finally { btn.disabled = false; }
+  });
 
   // Overview: fully hidden by default — no text at all, just the More
   // button. Expanding animates max-height 0 → measured full height, then

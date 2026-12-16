@@ -5,7 +5,7 @@
 // runtimeMinutes, episode ticks) — viewing stats never fetches anything.
 // Foggy/forgot titles contribute nothing here (firewall): they have no
 // Overall, and they don't count toward the DNA denominator either.
-import { itemOverall, pillarBreakdown, pillarShares, PILLAR_PRESETS } from './scoring.js';
+import { itemOverall, pillarBreakdown, pillarShares, PILLAR_PRESETS, effectiveOverall, focusCap } from './scoring.js';
 import { episodeProgress } from './episodes.js';
 
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -40,8 +40,7 @@ export function titleWatchMinutes(item) {
 export function computeTaste(state) {
   const metrics = state?.metrics || [];
   const lib = state?.library || [];
-  const shares = pillarShares(state);
-  const overallOf = new Map(lib.map(i => [i.id, isMemory(i) ? null : itemOverall(i, metrics, shares)]));
+  const overallOf = new Map(lib.map(i => [i.id, isMemory(i) ? null : effectiveOverall(i, metrics, state)]));
   const rated = lib.filter(i => overallOf.get(i.id) !== null);
   const watched = lib.filter(i => isWatchedStatus(i.status) && !isMemory(i));
   const watchedWithGenres = watched.filter(i => (i.genres || []).length);
@@ -140,7 +139,9 @@ export function computeTaste(state) {
     if (presetId === 'custom' || presetId === (state.pillarPreset || 'balanced')) continue;
     const altShares = { love: preset.love / 100, craft: preset.craft / 100, meaning: preset.meaning / 100 };
     for (const i of rated) {
-      const alt = itemOverall(i, metrics, altShares);
+      const altRaw = itemOverall(i, metrics, altShares);
+      const cap = focusCap(i, metrics);
+      const alt = altRaw === null ? null : (cap === null ? altRaw : Math.min(altRaw, cap));
       if (alt === null) continue;
       const diff = round1(Math.abs(alt - overallOf.get(i.id)));
       if (diff >= 1.5) presetFlips.push({ item: i, presetId, presetLabel: preset.label, current: overallOf.get(i.id), alt, diff });

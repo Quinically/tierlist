@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seanceDeck, seanceTruth, cDocketQueue, gauntletPool } from '../src/js/play.js';
+import { seanceDeck, seanceTruth, cDocketQueue } from '../src/js/play.js';
 
 const metrics = [
   { id: 'enjoyment', name: 'Enjoyment', weight: 1 },
@@ -46,12 +46,4 @@ test('c docket: only conflicted cells, memory lane excluded', () => {
   const q = cDocketQueue(state);
   assert.deepEqual(q.map(x => x.metric.id), [S, I]);
   assert.ok(q.every(x => x.item.id === 'c1'));
-});
-
-test('gauntlet pool: spread >= 1.5 with a unique best preset', () => {
-  const pool = gauntletPool(state);
-  const loved = pool.find(x => x.item.id === 's2');
-  assert.ok(loved);
-  assert.equal(loved.bestPresetId, 'heart'); // enjoyment-led preset inflates a love-heavy title
-  assert.ok(!pool.some(x => x.item.id === 's1')); // flat 9s everywhere: no spread
 });

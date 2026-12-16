@@ -8,7 +8,7 @@
 // Blank on a scale means "not scored there" — it lands in `unscored`, never
 // in F (blank is never punished). Foggy/forgot titles get no tier on any
 // scale and are counted separately as memory lane, like everywhere else.
-import { itemOverall, pillarBreakdown, pillarShares } from './scoring.js';
+import { itemOverall, pillarBreakdown, pillarShares, effectiveOverall } from './scoring.js';
 
 export const TIER_BANDS = [
   { tier: 'S', min: 9 },
@@ -74,10 +74,10 @@ export function buildRanks(state, scaleId = 'overall') {
 
   for (const item of lib) {
     if (item.foggy || item.forgot) { memory++; continue; }
-    const score = scaleScore(item, metrics, shares, scale.id);
+    const score = scale.pillar ? scaleScore(item, metrics, shares, scale.id) : effectiveOverall(item, metrics, state);
     if (score === null || score === undefined) { unscored.push(item); continue; }
     const tier = tierForScore(score);
-    byTier.get(tier).push({ item, score, overall: itemOverall(item, metrics, shares) });
+    byTier.get(tier).push({ item, score, overall: effectiveOverall(item, metrics, state) });
     allScores.push(score);
   }
 

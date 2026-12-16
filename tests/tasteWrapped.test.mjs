@@ -82,7 +82,7 @@ test('wrapped: only dated finishes claim a year, coverage prints beside it', () 
   assert.equal(w.finished, 2);
   assert.equal(w.coverage.completedTotal, 2);
   assert.equal(w.episodes.datedInYear, 2); // Echo eps dated 2026-02
-  assert.match(wrappedNarrative(w), /2 of 2 completed titles carry a dated finish/);
+  assert.match(wrappedNarrative(w), /2 of 2 non-memory completed titles carry a dated finish/);
   const undated = buildWrapped({ ...state, library: state.library.map(i => ({ ...i, watchFinished: '' })) });
   assert.equal(undated.year, null);
   assert.match(wrappedNarrative(undated), /No dated finishes yet/);
@@ -115,4 +115,11 @@ test('tonight start: numeric addedAt orders oldest first; foggy watching never c
   const b = tonightBuckets(s2);
   assert.deepEqual(b.start.map(i => i.id), ['old', 'new']);
   assert.ok(!b.continue.some(x => x.item.id === 'fz'));
+});
+
+test('wrapped narrative names the love-vs-craft split, not just counts', () => {
+  const w = buildWrapped(state);
+  const text = wrappedNarrative(w);
+  assert.match(text, /Loved more than it deserved: Alpha/);
+  assert.match(text, /Top of the year: Beta/);
 });

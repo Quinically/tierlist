@@ -2,7 +2,7 @@
 // Everything here comes from scores/ratings already entered; nothing is
 // invented. Foggy/forgot titles never contribute an Overall anywhere
 // (firewall) — they only show up in the memory lane counts.
-import { itemOverall, pillarBreakdown, ratingGap, conflictedCount, pillarShares } from './scoring.js';
+import { itemOverall, pillarBreakdown, ratingGap, conflictedCount, pillarShares, effectiveOverall, effectiveShares } from './scoring.js';
 import { episodeList, episodeProgress, nextUnwatched, episodeCode } from './episodes.js';
 
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -30,7 +30,7 @@ export function computeInsights(state) {
   const lib = state.library || [];
   const phases = state.phases || [];
 
-  const overallOf = new Map(lib.map(i => [i.id, itemOverall(i, metrics, pillarShares(state))]));
+  const overallOf = new Map(lib.map(i => [i.id, effectiveOverall(i, metrics, state)]));
   const rated = lib.filter(i => overallOf.get(i.id) !== null);
   const memory = lib.filter(isMemory);
   const unscored = lib.filter(i => !isMemory(i) && overallOf.get(i.id) === null);
@@ -169,7 +169,7 @@ export function computeInsights(state) {
 
   // ---- gaps + conflicts ---------------------------------------------------
   const gaps = rated.flatMap(i => {
-    const g = ratingGap(i, metrics, pillarShares(state));
+    const g = ratingGap(i, metrics, effectiveShares(i, state));
     return g ? [{ id: i.id, title: i.title, overall: g.ov, marked: g.mk, gap: g.gap }] : [];
   }).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || String(a.title).localeCompare(String(b.title)));
 

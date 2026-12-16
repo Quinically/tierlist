@@ -143,12 +143,58 @@ export function parseRatingNumber(str = '') {
   if (/beyond/i.test(s)) return 10;
   if (/shit/i.test(s)) return 2;
   const m = s.match(/(\d+(?:\.\d+)?)\s*\/\s*10/);
-  return m ? Math.max(0, Math.min(10, parseFloat(m[1]))) : null;
+  if (m) return Math.max(0, Math.min(10, parseFloat(m[1])));
+  const bare = s.match(/^(\d+(?:\.\d+)?)$/);
+  return bare ? Math.max(0, Math.min(10, parseFloat(bare[1]))) : null;
+}
+
+// The Given score: the owner's own gut overall ("just shy of 10"), stored
+// canonically in item.rating as "9.5/10". Memory lane has no Given either.
+export function givenOverall(item) {
+  if (!item || item.foggy || item.forgot) return null;
+  return parseRatingNumber(item.rating);
+}
+
+export function formatGiven(n) {
+  if (n === null || n === undefined || !Number.isFinite(+n)) return '';
+  const v = Math.round(Math.max(0, Math.min(10, +n)) * 10) / 10;
+  return `${Number.isInteger(v) ? v : v.toFixed(1)}/10`;
+}
+
+// Per-title preset: item.presetId ('' = global store preset) picks the
+// pillar shares for THIS title only; custom falls back to the global shares.
+export function effectiveShares(item, state) {
+  const id = item?.presetId;
+  if (id && id !== 'custom' && PILLAR_PRESETS[id]) {
+    const p = PILLAR_PRESETS[id];
+    return { love: p.love / 100, craft: p.craft / 100, meaning: p.meaning / 100 };
+  }
+  return pillarShares(state);
+}
+
+// Focus cap: metrics the owner marks as defining this title gate the
+// Measured score — a romance-focused anime with Romance at 4 cannot
+// measure above 6, however perfect everything else is. Cap = min + 2.
+export function focusCap(item, metrics) {
+  const ids = Array.isArray(item?.focusMetrics) ? item.focusMetrics : [];
+  if (!ids.length) return null;
+  const vals = ids.map(id => num(item.scores || {}, id)).filter(v => v !== null);
+  return vals.length ? Math.round((Math.min(...vals) + 2) * 10) / 10 : null;
+}
+
+// The Measured score used app-wide: per-title preset shares, focus-capped.
+export function effectiveOverall(item, metrics, state) {
+  const base = itemOverall(item, metrics, effectiveShares(item, state));
+  if (base === null) return null;
+  const cap = focusCap(item, metrics);
+  return cap === null ? base : Math.round(Math.min(base, cap) * 10) / 10;
 }
 
 export function ratingGap(item, metrics, shares) {
   if (!item || item.foggy || item.forgot) return null;
-  const ov = itemOverall(item, metrics, shares);
+  const raw = itemOverall(item, metrics, shares);
+  const cap = focusCap(item, metrics);
+  const ov = raw === null ? null : (cap === null ? raw : Math.round(Math.min(raw, cap) * 10) / 10);
   const mk = parseRatingNumber(item.rating);
   if (ov === null || mk === null) return null;
   const gap = Math.round((mk - ov) * 10) / 10;

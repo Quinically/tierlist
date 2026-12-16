@@ -167,6 +167,9 @@ const ITEM_DEFAULTS = () => ({
   // Enrichment setup progress: metrics the owner has answered (or skipped
   // as not attempted). Independent of the score value.
   enrich: { reviewed: {}, doneAt: '' },
+  // Per-title scoring customization: focus metric ids that gate the Measured
+  // score, and a preset override ('' = global store preset).
+  focusMetrics: [], presetId: '',
 });
 
 const STATUS_FIX = { pending: 'planning' };
@@ -290,6 +293,10 @@ export function normalizeItem(raw) {
   it.logoUrl = typeof it.logoUrl === 'string' ? it.logoUrl.slice(0, 600) : '';
   it.logoCheckedAt = typeof it.logoCheckedAt === 'string' ? it.logoCheckedAt.slice(0, 40) : '';
   it.enrich = cleanEnrich(it.enrich);
+  it.focusMetrics = Array.isArray(it.focusMetrics)
+    ? [...new Set(it.focusMetrics.filter(x => typeof x === 'string' && x))].slice(0, 14)
+    : [];
+  it.presetId = ['balanced', 'critics', 'heart', 'meaning'].includes(it.presetId) ? it.presetId : '';
   delete it.cast; // people credits removed entirely (owner call) — display + fetch gone
   it.tmdbVote = Number.isFinite(+it.tmdbVote) && it.tmdbVote !== null && it.tmdbVote !== '' && it.tmdbVote !== undefined ? +it.tmdbVote : null;
   if (it.anilist && typeof it.anilist === 'object') {

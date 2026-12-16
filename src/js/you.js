@@ -2,7 +2,7 @@
 // Store math lives in insights.js (pure, tested); this file only paints it.
 import { getState } from './store.js';
 import { computeInsights } from './insights.js';
-import { itemOverall, pillarShares } from './scoring.js';
+import { itemOverall, pillarShares, effectiveOverall } from './scoring.js';
 import { escapeHTML, statusLabel } from './util.js';
 import { computeTaste } from './taste.js';
 import { buildWrapped, wrappedNarrative } from './wrapped.js';
@@ -256,7 +256,7 @@ export function renderYou(state = getState()) {
   const taste = computeTaste(visState);
   const wrapped = buildWrapped(visState);
   const top5 = (visState.library || [])
-    .map(it => ({ it, ov: itemOverall(it, state.metrics, pillarShares(state)) }))
+    .map(it => ({ it, ov: effectiveOverall(it, state.metrics, state) }))
     .filter(x => x.ov !== null)
     .sort((a, b) => b.ov - a.ov).slice(0, 5);
   const podiumPanel = top5.length ? `<section class="panel you-span"><h2>Top rated</h2>
