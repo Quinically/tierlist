@@ -124,7 +124,7 @@ export function renderMain() {
     bindRanks(main, { onOpen });
   } else if (view() === 'you') {
     main.innerHTML = renderYou();
-    bindYou(main, { onOpen });
+    bindYou(main, { onOpen, toast });
   } else if (view() === 'settings') {
     main.innerHTML = renderSettings();
     bindSettings(main, { toast, rerender: renderMain });

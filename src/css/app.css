@@ -696,6 +696,33 @@ body.lock-scroll { overflow: hidden; }
 .rank-chip:hover, .rank-chip:focus-visible { background: var(--chip-hover); color: var(--ink); }
 .rank-foot { margin: 0 0 18px; max-width: 76ch; line-height: 1.5; white-space: normal; }
 
+/* taste DNA / fingerprint / wrapped (You) */
+.taste-stats { display: flex; flex-wrap: wrap; gap: 12px 34px; margin-bottom: 16px; }
+.dna-wrap { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.dna-donut { width: 176px; height: 176px; flex: none; }
+.dna-center-pct { font-family: var(--font-display); font-size: 30px; font-weight: 650; fill: var(--ink); }
+.dna-center-name { font-size: 12px; fill: var(--ink-mute); }
+.dna-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 28px; flex: 1; min-width: 240px; }
+.dna-leg { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-soft); }
+.dna-leg b { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: var(--ink-mute); font-weight: 500; }
+.dna-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.dna-based { margin-top: 12px; line-height: 1.5; white-space: normal; }
+.balance-row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 18px; font-weight: 600; font-size: 14px; }
+.balance-bar { height: 10px; margin: 8px 0 6px; }
+.balance-labels { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-mute); margin-bottom: 8px; }
+.taste-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.taste-badge { border: 1px solid var(--line-strong); border-radius: 999px; background: var(--chip); color: var(--ink-soft); font-size: 12px; padding: 6px 13px; }
+.wrapped-text { white-space: pre-wrap; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px 16px; font-family: var(--font-mono); font-size: 12px; line-height: 1.65; color: var(--ink-soft); margin: 0 0 12px; }
+
+/* tonight buckets (wall) */
+.tonight-bucket { margin-bottom: 10px; }
+.tonight-label { display: block; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-mute); margin-bottom: 6px; }
+
+/* catch-up recap (detail episodes) */
+.ep-recap { margin: 10px 0 2px; }
+.ep-recap summary { cursor: pointer; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-mute); padding: 4px 0; }
+.ep-recap pre { white-space: pre-wrap; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; color: var(--ink-soft); margin-top: 8px; }
+
 /* settings export scope */
 .export-opts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 14px; }
 .export-opts-label { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-mute); }

@@ -15,7 +15,8 @@ import {
   defaultSeason, isPartiallyWatched, seasonSummaries,
 } from './episodes.js';
 import { fetchAndApplyTvdbSplit } from './tvdb.js';
-import { fetchTmdbById, applyTmdbRecord, fetchAllSeasonEpisodes } from './tmdb.js';
+import { seasonRecap, recapText } from './recap.js';
+import { fetchTmdbById, applyTmdbRecord, fetchAllSeasonEpisodes, incompleteSeasons } from './tmdb.js';
 import {
   externalLinks, fetchAniListForTitle, applyAniList, isAnimeLike,
   ensureMDBListRatings, applyMDBListRatings,
@@ -392,6 +393,7 @@ function detailHTML(item, s) {
       </div>
       <div class="ep-progress" role="progressbar" aria-label="Episode progress" id="epProgressWrap"><span class="ep-progress-fill" id="epProgressFill"></span></div>
       <p class="ep-nextline" id="epNextLine"></p>
+      <div id="epRecap"></div>
       <div id="epList" class="ep-list"></div>
       <p class="you-meta" style="margin-top:6px">Episode scores are yours alone — blank never counts, <strong>c</strong> = conflicted, exactly like titles. Platform episode ratings (MDBList) stay separate.</p>
     </section>` : ''}
@@ -506,6 +508,11 @@ function bindEpisodes(band, item, s, save) {
     const prog = episodeProgress(item);
     const avg = averageEpisodeRating(item);
     countEl.textContent = prog.known ? `${prog.watched}/${prog.known} watched · ${prog.rated} rated${avg !== null ? ` · avg ${avg.toFixed(1)}` : ''}` : '';
+    const recapEl = band.querySelector('#epRecap');
+    if (recapEl) {
+      const recap = seasonRecap(item);
+      recapEl.innerHTML = recap ? `<details class="ep-recap"><summary>Catch-up recap</summary><pre>${escapeHTML(recapText(recap))}</pre></details>` : '';
+    }
   }
   function refreshGridCell(ep) {
     const key = epKey(ep.season, ep.number);
@@ -757,7 +764,7 @@ function bindEpisodes(band, item, s, save) {
 
   // Everything loads as soon as it can: pull the full episode guide once,
   // cache it on the item, then it's instant forever after.
-  if (item.tmdbId && !episodeList(item).some(e => e.title)) {
+  if (item.tmdbId && incompleteSeasons(item).length > 0) {
     nextLine.textContent = 'Loading episodes from TMDB…';
     fetchAllSeasonEpisodes(item, s)
       .then((n) => { if (n) { save(); renderList(); } })

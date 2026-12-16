@@ -3,6 +3,7 @@ import { getState, saveSoon } from './store.js';
 import { itemOverall, pillarShares } from './scoring.js';
 import { escapeHTML, normTitle, statusLabel, setViewRefresh, searchHaystack, STATUSES } from './util.js';
 import { nextUnwatched, episodeProgress, episodeCode } from './episodes.js';
+import { tonightBuckets } from './tonight.js';
 
 const view = { type: 'all', status: 'all', sort: 'added', query: '', tag: 'all', era: 'all', group: 'none', density: 'm', nextOnly: false, tagMode: false, selected: new Set() };
 
@@ -173,6 +174,24 @@ function tagOptions(s, selectedId) {
     .join('');
 }
 
+function tonightItemHTML(it, sub = '') {
+  return `<button type="button" class="upnext-item" data-upnext="${escapeHTML(it.id)}" title="Open details for ${escapeHTML(it.title)}">${(it.backdrop || it.image) ? `<img class="${it.backdrop ? 'is-backdrop' : ''}" src="${escapeHTML(it.backdrop || it.image)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}${it.priority != null ? `<span class="upnext-pri">#${escapeHTML(String(it.priority))}</span>` : ''}<span class="upnext-name">${escapeHTML(it.title)}${sub ? ` · ${escapeHTML(sub)}` : ''}</span></button>`;
+}
+
+function tonightHTML(s) {
+  const vis = s.cleanMode !== false ? { ...s, library: (s.library || []).filter(i => !i.hideInClean) } : s;
+  const b = tonightBuckets(vis);
+  const row = (label, html) => html ? `<div class="tonight-bucket"><span class="tonight-label">${label}</span><div class="upnext-row">${html}</div></div>` : '';
+  const rows = [
+    row('Continue', b.continue.slice(0, 5).map(x => tonightItemHTML(x.item, `${episodeCode(x.next)} next${x.next.title ? ` ${x.next.title}` : ''}`)).join('')),
+    row('Start', b.start.slice(0, 5).map(it => tonightItemHTML(it, it.year ? `${it.year} · ${it.type === 'tv' ? 'series' : 'film'}` : '')).join('')),
+    row('One sitting', b.oneSitting.slice(0, 5).map(x => tonightItemHTML(x.item, x.episodesLeft ? `${x.episodesLeft} episode${x.episodesLeft === 1 ? '' : 's'} left` : `${x.minutes} min`)).join('')),
+    row('Almost enriched', b.finishSoon.slice(0, 5).map(x => tonightItemHTML(x.item, `${x.pending} question${x.pending === 1 ? '' : 's'} left`)).join('')),
+    row('Rewatch from memory', b.rewatchMemory.slice(0, 5).map(it => tonightItemHTML(it, it.memoryEnjoyment != null ? `memory ${it.memoryEnjoyment}` : '')).join('')),
+  ].filter(Boolean).join('');
+  return rows ? `<section class="upnext tonight" aria-label="Tonight"><div class="wall-group-head"><h2>Tonight</h2><span class="meta">pick one, watch one</span></div>${rows}</section>` : '';
+}
+
 export function renderWall() {
   const s = getState();
   initWallPrefs(s);
@@ -245,14 +264,14 @@ export function renderWall() {
       <button class="btn btn-soft btn-sm" id="tagModeDone" type="button">Done</button>
     </div>` : ''}
     ${hidden > 0 ? `<p class="hidden-count" style="margin:-8px 0 14px">${hidden} hidden by filters — <button type="button" data-clear-filters>clear filters</button></p>` : ''}
-    ${queue.length && !view.query ? `<section class="upnext" aria-label="Up next">
+    ${!view.query ? tonightHTML(s) || (queue.length ? `<section class="upnext" aria-label="Up next">
       <div class="wall-group-head"><h2>Up next</h2><span class="meta">${queue.length} queued</span></div>
       <div class="upnext-row">${queue.map(it => {
         const nx = it.type === 'tv' ? nextUnwatched(it) : null;
-        const sub = it.status === 'watching' && nx ? ` · ${episodeCode(nx)}${nx.title ? ` ${nx.title}` : ''}` : it.progress ? ` · ${it.progress}` : '';
-        return `<button type="button" class="upnext-item" data-upnext="${escapeHTML(it.id)}" title="Open details for ${escapeHTML(it.title)}">${(it.backdrop || it.image) ? `<img class="${it.backdrop ? 'is-backdrop' : ''}" src="${escapeHTML(it.backdrop || it.image)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}${it.priority != null ? `<span class="upnext-pri">#${escapeHTML(String(it.priority))}</span>` : ''}<span class="upnext-name">${escapeHTML(it.title)}${escapeHTML(sub)}</span></button>`;
+        const sub = it.status === 'watching' && nx ? `${episodeCode(nx)}${nx.title ? ` ${nx.title}` : ''}` : it.progress || '';
+        return tonightItemHTML(it, sub);
       }).join('')}</div>
-    </section>` : ''}
+    </section>` : '') : ''}
     ${visible.length
       ? groupedHTML(visible, s)
       : items.length === 0

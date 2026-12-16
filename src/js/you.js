@@ -4,6 +4,10 @@ import { getState } from './store.js';
 import { computeInsights } from './insights.js';
 import { itemOverall, pillarShares } from './scoring.js';
 import { escapeHTML, statusLabel } from './util.js';
+import { computeTaste } from './taste.js';
+import { buildWrapped, wrappedNarrative } from './wrapped.js';
+import { buildWrappedPrompt } from './digest.js';
+import { fetchOpenRouterText } from './openrouter.js';
 
 const fmt = (n) => (n === null || n === undefined ? '—' : (+n).toFixed(1));
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -184,11 +188,94 @@ function unscoredPanel(d) {
   });
 }
 
+const DNA_COLORS = ['#d08a7c', '#c9a86a', '#8fa3b8', '#93b181', '#a58bc0', '#6fa8a0'];
+const DNA_OTHER = '#6b675f';
+
+function donutSVG(taste) {
+  const based = taste.dna.basedOn;
+  if (!based) return '';
+  const top = taste.dna.genres.slice(0, 6);
+  const shown = top.reduce((a, g) => a + g.count, 0);
+  const segs = [...top.map((g, i) => ({ ...g, color: DNA_COLORS[i % DNA_COLORS.length] }))];
+  if (shown < based) segs.push({ name: 'Others', count: based - shown, pct: Math.round(((based - shown) / based) * 100), color: DNA_OTHER });
+  const C = 2 * Math.PI * 70;
+  let off = 0;
+  const circles = segs.map(s => {
+    const len = (s.count / based) * C;
+    const el = `<circle cx="90" cy="90" r="70" fill="none" stroke="${s.color}" stroke-width="26" stroke-dasharray="${Math.max(0, len - 1.5).toFixed(1)} ${Math.max(0, C - len).toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}"/>`;
+    off += len;
+    return el;
+  }).join('');
+  const topGenre = taste.dna.top;
+  return `<svg class="dna-donut" viewBox="0 0 180 180" role="img" aria-label="Genre breakdown of watched titles">
+    <g transform="rotate(-90 90 90)">${circles}</g>
+    ${topGenre ? `<text x="90" y="88" text-anchor="middle" class="dna-center-pct">${topGenre.pct}%</text><text x="90" y="108" text-anchor="middle" class="dna-center-name">${escapeHTML(topGenre.name)}</text>` : ''}
+  </svg>`;
+}
+
+function tastePanel(t) {
+  if (!t.counts.watched) return panel('Taste DNA', emptyNote('Nothing watched yet — finish or start a title and your genre DNA appears here.'));
+  const top = t.dna.genres.slice(0, 6);
+  const shown = top.reduce((a, g) => a + g.count, 0);
+  const legend = top.map((g, i) => `<span class="dna-leg"><span class="dna-dot" style="background:${DNA_COLORS[i % DNA_COLORS.length]}"></span>${escapeHTML(g.name)}<b>${g.pct}%</b></span>`).join('')
+    + (shown < t.dna.basedOn ? `<span class="dna-leg"><span class="dna-dot" style="background:${DNA_OTHER}"></span>Others<b>${Math.round(((t.dna.basedOn - shown) / t.dna.basedOn) * 100)}%</b></span>` : '');
+  const b = t.balance;
+  const body = `
+    <div class="taste-top">
+      <div class="taste-stats">
+        <div class="stat"><div class="k">Completed</div><div class="v">${t.counts.completed}</div></div>
+        <div class="stat"><div class="k">Ongoing</div><div class="v">${t.counts.ongoing}</div></div>
+        <div class="stat"><div class="k">Episodes</div><div class="v">${t.counts.episodesWatched}</div></div>
+        <div class="stat"><div class="k">Watch time</div><div class="v">${t.watchTime.display || '—'}</div></div>
+      </div>
+      <div class="dna-wrap">${donutSVG(t)}<div class="dna-legend">${legend}</div></div>
+      <p class="you-meta dna-based">Based on ${t.dna.basedOn} of ${t.dna.watchedTotal} watched titles with genres cached — planning and memory-lane titles never count. Watch time is approximate, from cached title runtimes${t.watchTime.missingRuntime ? ` (${t.watchTime.missingRuntime} watched title${t.watchTime.missingRuntime === 1 ? '' : 's'} without a runtime, excluded)` : ''}.</p>
+    </div>
+    <div class="balance-row"><span>Movie and series balance</span><span class="you-meta">${b.moviePct >= 35 && b.moviePct <= 65 ? 'Balanced' : b.seriesPct > b.moviePct ? 'Series-led' : 'Movie-led'}</span></div>
+    <span class="bar balance-bar" role="img" aria-label="${b.moviePct}% movies, ${b.seriesPct}% series by watched-title count"><span class="bar-fill" style="width:${b.seriesPct}%"></span></span>
+    <div class="balance-labels"><span>Movies ${b.movies}</span><span>Series ${b.series}</span></div>
+    ${t.watchTime.movieMinutes || t.watchTime.seriesMinutes ? `<p class="you-meta">Watch-time split: ${b.movieTimePct}% movies · ${b.seriesTimePct}% series</p>` : ''}
+    ${t.badges.length ? `<div class="taste-badges">${t.badges.map(x => `<span class="taste-badge">${escapeHTML(x)}</span>`).join('')}</div>` : ''}`;
+  return panel('Taste DNA', body, { span: true, lede: 'Your genre fingerprint, computed from cached TMDB genres and runtimes already in your file — no fetching, no recounting.' });
+}
+
+function fingerprintPanel(t) {
+  const decadeRows = t.decades.filter(d => d.n >= 3).map(d => `<tr><td class="you-main">${escapeHTML(d.label)}</td><td>${d.n}</td><td class="you-num">${fmt(d.avgOverall)}</td><td class="you-bar">${barHTML(d.avgOverall)}</td><td class="you-meta">L ${fmt(d.love)} · C ${fmt(d.craft)} · M ${fmt(d.meaning)}</td></tr>`).join('');
+  const divRows = t.divisive.map(x => `<li>${titleBtn(x.item)}<span class="you-meta">spread ${fmt(x.spread)} — love ${fmt(x.pillars.love)} · craft ${fmt(x.pillars.craft)} · meaning ${fmt(x.pillars.meaning)}${x.conflicted ? ` · ${x.conflicted} conflicted` : ''}</span></li>`).join('');
+  const flipRows = t.presetFlips.map(f => `<li>${titleBtn(f.item)}<span class="you-meta">Balanced ${fmt(f.current)} → ${escapeHTML(f.presetLabel)} ${fmt(f.alt)} (${f.diff >= 0 ? '+' : ''}${fmt(f.diff)})</span></li>`).join('');
+  const blindRows = t.blindSpots.map(b => `<li><strong>${escapeHTML(b.genre)}</strong> <span class="you-meta">${b.watched} watched · ${b.rated} rated${b.avgOverall !== null ? ` · avg ${fmt(b.avgOverall)} vs your ${fmt(t.globalAvg)}` : ''}</span></li>`).join('');
+  const any = decadeRows || divRows || flipRows || blindRows;
+  const body = any ? `
+    ${decadeRows ? `<h4 class="you-sub">By release decade</h4><table class="you-table"><tbody>${decadeRows}</tbody></table>` : ''}
+    ${divRows ? `<h4 class="you-sub">Most divisive (pillar spread)</h4><ul class="you-list">${divRows}</ul>` : ''}
+    ${flipRows ? `<h4 class="you-sub">Preset flips (scores unchanged, weighting moves them)</h4><ul class="you-list">${flipRows}</ul>` : ''}
+    ${blindRows ? `<h4 class="you-sub">Blind spots</h4><ul class="you-list">${blindRows}</ul>` : ''}`
+    : emptyNote('Score a few more titles across genres and eras — pillar profiles by decade, divisive titles and blind spots appear here.');
+  return panel('Taste fingerprint', body, { span: true, lede: 'How your taste splits by decade and pillar, which titles pull you in opposite directions, and where you watch plenty but rate rarely or harshly.' });
+}
+
+function wrappedPanel(w, hasAiKey) {
+  const narrative = wrappedNarrative(w);
+  const topLine = w.finished ? `${w.finished} dated finish${w.finished === 1 ? '' : 'es'} · avg Overall ${fmt(w.avgOverall)}${w.watchDisplay ? ` · ~${w.watchDisplay.replace('~', '')} watched` : ''}` : '';
+  const body = `
+    <p class="you-lede">${w.year ? `Wrapped — ${w.year}` : 'Wrapped'} · ${escapeHTML(topLine)} Coverage: ${w.coverage.datedCount} of ${w.coverage.completedTotal} completed titles carry a dated finish year; undated finishes are never assigned one.</p>
+    <pre class="wrapped-text" id="wrappedText">${escapeHTML(narrative)}</pre>
+    <div class="panel-actions">
+      <button class="btn btn-soft" type="button" data-copy-from="#wrappedText">Copy Wrapped text</button>
+      <button class="btn btn-primary" type="button" id="aiWrapped" ${hasAiKey ? '' : 'disabled'}>Write it with AI</button>
+      ${hasAiKey ? '' : '<span class="you-meta">Add an OpenRouter key in Settings to enable AI writing — the text above always works offline.</span>'}
+    </div>
+    <pre class="wrapped-text" id="wrappedAi" hidden></pre>`;
+  return panel('Wrapped', body, { span: true, lede: 'An honest year in finishes. With an OpenRouter key (Settings), AI writes the narrative from these same numbers — without one, the built-in text stands.' });
+}
+
 export function renderYou(state = getState()) {
   const visState = state.cleanMode !== false
     ? { ...state, library: (state.library || []).filter(i => !i.hideInClean) }
     : state;
   const d = computeInsights(visState);
+  const taste = computeTaste(visState);
+  const wrapped = buildWrapped(visState);
   const top5 = (visState.library || [])
     .map(it => ({ it, ov: itemOverall(it, state.metrics, pillarShares(state)) }))
     .filter(x => x.ov !== null)
@@ -221,6 +308,9 @@ export function renderYou(state = getState()) {
     <div class="you-leads">${driftLine}${leadLove}${leadCov}</div>
     <div class="you-grid">
       ${podiumPanel}
+      ${tastePanel(taste)}
+      ${fingerprintPanel(taste)}
+      ${wrappedPanel(wrapped, !!state.integrations?.openrouter?.apiKey)}
       ${eraPanel(d)}
       ${byKindPanel(d)}
       ${pillarPanel(d)}
@@ -233,6 +323,50 @@ export function renderYou(state = getState()) {
     </div>`;
 }
 
-export function bindYou(root, { onOpen }) {
+export function bindYou(root, { onOpen, toast } = {}) {
   root.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => onOpen(b.dataset.open)));
+  const copyText = async (text) => {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch { /* noop */ }
+      ta.remove();
+      return ok;
+    }
+  };
+  root.querySelectorAll('[data-copy-from]').forEach(b => b.addEventListener('click', async () => {
+    const src = root.querySelector(b.dataset.copyFrom);
+    if (!src) return;
+    toast?.(await copyText(src.textContent) ? 'Copied' : 'Copy failed — select the text manually');
+  }));
+  root.querySelector('#aiWrapped')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const box = root.querySelector('#wrappedAi');
+    const s = getState();
+    const built = buildWrappedPrompt(s);
+    if (!built || !box) return;
+    btn.disabled = true;
+    const orig = btn.textContent;
+    btn.textContent = 'Writing…';
+    try {
+      const text = await fetchOpenRouterText({
+        apiKey: s.integrations?.openrouter?.apiKey,
+        model: s.integrations?.openrouter?.model,
+        prompt: built.prompt, system: built.system,
+      });
+      box.textContent = text;
+      box.hidden = false;
+      toast?.('AI Wrapped written');
+    } catch (err) {
+      box.textContent = err.message;
+      box.hidden = false;
+      toast?.('AI writing failed — offline text still above');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  });
 }

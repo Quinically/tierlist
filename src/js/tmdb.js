@@ -113,13 +113,27 @@ export async function fetchSeasonEpisodes(tmdbId, season, store) {
   return normalizeSeasonEpisodes(d, season);
 }
 
-// Fetch every season's episode list for a series and merge it into the
+// Seasons that still need a TMDB fetch: no cached episode count, or fewer
+// titled episodes stored than the season's known length. A season stored
+// complete at its known count is never refetched — incremental adds only.
+export function incompleteSeasons(item) {
+  if (!item?.tmdbId || item.type !== 'tv') return [];
+  const meta = item.seasons?.length ? item.seasons : [{ number: 1 }];
+  const titled = new Map();
+  for (const e of episodeList(item)) if (e.title) titled.set(+e.season, (titled.get(+e.season) || 0) + 1);
+  return meta.map(s => +s.number).filter(n => {
+    const expected = +meta.find(s => +s.number === n)?.episodeCount;
+    return !Number.isFinite(expected) || expected <= 0 || (titled.get(n) || 0) < expected;
+  });
+}
+
+// Fetch episode lists for incomplete seasons only and merge them into the
 // item (metadata only — watched/rating/note are preserved by the merge).
-export async function fetchAllSeasonEpisodes(item, store, { maxSeasons = 12 } = {}) {
+// Finished seasons at their known counts are skipped entirely.
+export async function fetchAllSeasonEpisodes(item, store) {
   if (!item?.tmdbId || item.type !== 'tv') return 0;
-  const seasons = (item.seasons?.length ? item.seasons.map(s => +s.number) : [1]).slice(0, maxSeasons);
   let merged = 0;
-  for (const season of seasons) {
+  for (const season of incompleteSeasons(item)) {
     try {
       const eps = await fetchSeasonEpisodes(item.tmdbId, season, store);
       merged += mergeEpisodeMeta(item, eps);
@@ -181,7 +195,7 @@ export async function enrichMissing(store, { limit = 40, onItem, onDone, withEpi
   if (!tmdbKey(store)) { onDone?.(0, 0); return 0; }
   const missingRich = (x) => !x.image || !x.tmdbStatus || !(x.altTitles || []).length || !x.backdrop || !x.overview || needsRich(x);
   const wantsSplit = (x) => withTvdb && x.type === 'tv' && x.tvdbId && x.seasonSplit !== 'tvdb' && store.integrations?.tvdb?.apiKey;
-  const queue = store.library.filter(x => x.tmdbId && (missingRich(x) || wantsSplit(x) || (withEpisodes && x.type === 'tv' && !episodeList(x).some(e => e.title)) || (withAniList && isAnimeLike(x) && !x.anilist) || (withLogos && !x.logoUrl && !x.logoCheckedAt))).slice(0, limit);
+  const queue = store.library.filter(x => x.tmdbId && (missingRich(x) || wantsSplit(x) || (withEpisodes && x.type === 'tv' && incompleteSeasons(x).length > 0) || (withAniList && isAnimeLike(x) && !x.anilist) || (withLogos && !x.logoUrl && !x.logoCheckedAt))).slice(0, limit);
   let done = 0, updated = 0;
   for (const item of queue) {
     try {

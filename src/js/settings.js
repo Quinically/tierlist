@@ -1,6 +1,6 @@
 // settings.js — backup, weights, key, theme. Your data, your machine, your rules.
 import { getState, saveSoon, exportDoc, importDoc, clearAll, isApiUp, dataFilePath } from './store.js';
-import { blankStore, cleanEpisodeBands, defaultEpisodeBands } from './migrate.js';
+import { blankStore, cleanEpisodeBands, defaultEpisodeBands, normalizeStore } from './migrate.js';
 import { tagUseCounts, renameTag, recolorTag, mergeTag, deleteTag } from './tags.js';
 import { PILLAR_PRESETS, pillarShares, itemOverall } from './scoring.js';
 import {
@@ -10,6 +10,8 @@ import {
 } from './integrations.js';
 import { episodeProgress, nextUnwatched, episodeCode } from './episodes.js';
 import { enrichStats } from './enrichProgress.js';
+import { compareLibraries } from './compare.js';
+import { buildDigestPrompt } from './digest.js';
 
 // Spreadsheet-friendly snapshot of the whole library (JSON backup stays canonical).
 export function buildCSV(state) {
@@ -41,6 +43,22 @@ export function buildCSV(state) {
   return [head, ...rows].map(r => r.map(esc).join(',')).join('\n') + '\n';
 }
 import { escapeHTML, fireViewRefresh } from './util.js';
+
+function compareResultsHTML(cmp) {
+  const fmt = (n) => (n === null || n === undefined ? '—' : (+n).toFixed(1));
+  const list = (rows, render) => rows.length ? `<ul class="you-list">${rows.map(render).join('')}</ul>` : '<p class="you-meta">none</p>';
+  return `
+    <p><strong>${cmp.counts.paired}</strong> titles rated by both · you rated ${cmp.counts.mineRated} · they rated ${cmp.counts.theirsRated}</p>
+    <p class="you-meta" style="white-space:normal">Agreement (Pearson on Overall, shared titles only): <strong>${cmp.pearson === null ? '— (needs 2+ shared rated titles)' : cmp.pearson.toFixed(2)}</strong> · mean difference ${cmp.meanAbsDiff === null ? '—' : cmp.meanAbsDiff.toFixed(2)} points</p>
+    <h4 class="you-sub">Biggest disagreements</h4>
+    ${list(cmp.divergences, p => `<li><strong>${escapeHTML(p.mine.title)}</strong> <span class="you-meta">you ${fmt(p.myOverall)} (love ${fmt(p.myPillars.love)} · craft ${fmt(p.myPillars.craft)} · meaning ${fmt(p.myPillars.meaning)}) · them ${fmt(p.theirOverall)} (love ${fmt(p.theirPillars.love)} · craft ${fmt(p.theirPillars.craft)} · meaning ${fmt(p.theirPillars.meaning)})</span></li>`)}
+    <h4 class="you-sub">Loved by both (S/A on both sides)</h4>
+    ${list(cmp.commonTop, p => `<li><strong>${escapeHTML(p.mine.title)}</strong> <span class="you-meta">you ${fmt(p.myOverall)} · them ${fmt(p.theirOverall)}</span></li>`)}
+    <h4 class="you-sub">Only you rated</h4>
+    ${list(cmp.onlyMineRated.slice(0, 10), x => `<li>${escapeHTML(x.item.title)} <span class="you-meta">${fmt(x.overall)}</span></li>`)}
+    <h4 class="you-sub">Only they rated</h4>
+    ${list(cmp.onlyTheirsRated.slice(0, 10), x => `<li>${escapeHTML(x.item.title)} <span class="you-meta">${fmt(x.overall)}</span></li>`)}`;
+}
 
 export function renderSettings() {
   const s = getState();
@@ -185,6 +203,36 @@ export function renderSettings() {
         <p class="you-meta export-note key-guide"><strong>Get a TVDB v4 key:</strong> log in at <a href="https://thetvdb.com/api-information" target="_blank" rel="noopener">thetvdb.com/api-information</a> → <strong>Dashboard → Account → API Keys</strong> → <strong>Create a v4 API Key</strong> (project name + description) → copy the key. <strong>PIN:</strong> only if your key is marked user-supported/subscriber — then use the subscriber PIN from your TVDB subscription (<a href="https://support.thetvdb.com/kb/faq.php?id=82" target="_blank" rel="noopener">TVDB support FAQ</a>); leave PIN blank for ordinary project keys.</p>
         <div class="panel-actions"><button class="btn btn-soft" id="saveTvdb">Save TVDB key</button></div>
         <p class="you-meta" style="margin-top:8px">Applies automatically during enrichment (app open / add title / Refresh metadata) when a series has a TVDB id — currently all 62 of yours do.</p>
+      </section>
+
+      <section class="panel">
+        <h2>AI — OpenRouter (optional)</h2>
+        <p>Writes your Wrapped narrative with AI in <strong>Your stats</strong>. Only ever invoked when you click “Write it with AI” there, and only with privacy-stripped stats (no API keys, no reviews or one-liners). No key? The built-in offline Wrapped text always works. The same stripped digest can also be copied as a prompt for a local AI agent — see docs/ai-wrapped.md.</p>
+        <p class="you-meta export-note key-guide"><strong>Get an OpenRouter key:</strong> sign up at <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a> → create a key → paste it below. Model id is optional (blank = openrouter/auto); browse models at <a href="https://openrouter.ai/models" target="_blank" rel="noopener">openrouter.ai/models</a>. Your key stays only in your data file and is never included in exports.</p>
+        <div class="field" style="margin-bottom:8px">
+          <label for="openrouterKeyInput">OpenRouter API key</label>
+          <input id="openrouterKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="${escapeHTML(s.integrations?.openrouter?.apiKey ? 'saved (hidden)' : 'paste your OpenRouter key')}" value="${escapeHTML(s.integrations?.openrouter?.apiKey || '')}" />
+        </div>
+        <div class="field" style="margin-bottom:8px">
+          <label for="openrouterModelInput">Model <span class="you-meta">(optional — blank uses openrouter/auto)</span></label>
+          <input id="openrouterModelInput" type="text" autocomplete="off" spellcheck="false" placeholder="openrouter/auto" value="${escapeHTML(s.integrations?.openrouter?.model || '')}" />
+        </div>
+        <div class="panel-actions">
+          <button class="btn btn-soft" id="saveOpenrouter">Save key</button>
+          ${s.integrations?.openrouter?.apiKey ? '<button class="btn-link" id="clearOpenrouter">clear saved key</button>' : ''}
+          <button class="btn btn-soft" id="copyDigest">Copy AI taste-digest prompt</button>
+        </div>
+        <p class="you-meta" style="margin-top:8px">The digest prompt excludes reviews and one-liners by default and never contains API keys.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Compare with a friend</h2>
+        <p>Pick a friend&rsquo;s exported tierlist JSON (from their Settings → Export). Read-only: nothing is merged into your library. Agreement is measured on titles you have <em>both</em> rated; foggy/forgot titles never pair up on either side.</p>
+        <input type="file" id="compareFile" accept="application/json,.json" hidden />
+        <div class="panel-actions">
+          <button class="btn btn-soft" id="comparePick">Compare with their export…</button>
+        </div>
+        <div id="compareBox" hidden style="margin-top:12px"></div>
       </section>
 
       <section class="panel" id="episodeBandsPanel">
@@ -577,6 +625,54 @@ export function bindSettings(root, { toast, rerender }) {
     s.integrations.aiostreams.baseUrl = root.querySelector('#aioStreamsInput').value.trim().replace(/\/+$/, '');
     saveSoon();
     toast(s.integrations.aiostreams.baseUrl ? 'AIOStreams base saved' : 'AIOStreams base cleared');
+  });
+
+  if (!s.integrations.openrouter) s.integrations.openrouter = { apiKey: '', model: '' };
+  root.querySelector('#saveOpenrouter')?.addEventListener('click', () => {
+    s.integrations.openrouter.apiKey = root.querySelector('#openrouterKeyInput').value.trim();
+    s.integrations.openrouter.model = root.querySelector('#openrouterModelInput').value.trim();
+    saveSoon();
+    toast(s.integrations.openrouter.apiKey ? 'OpenRouter key saved — AI writing enabled in Your stats' : 'OpenRouter key cleared');
+    rerender();
+  });
+  root.querySelector('#clearOpenrouter')?.addEventListener('click', () => {
+    s.integrations.openrouter.apiKey = '';
+    saveSoon();
+    toast('OpenRouter key cleared');
+    rerender();
+  });
+  root.querySelector('#copyDigest')?.addEventListener('click', async () => {
+    const built = buildDigestPrompt(s);
+    if (!built) return toast('Nothing to digest yet.');
+    try {
+      await navigator.clipboard.writeText(built.prompt);
+      toast('Digest prompt copied — paste it to your AI agent');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = built.prompt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch { /* noop */ }
+      ta.remove();
+      toast(ok ? 'Digest prompt copied — paste it to your AI agent' : 'Copy failed — open the console to grab the prompt');
+      if (!ok) console.log(built.prompt);
+    }
+  });
+
+  const compareFile = root.querySelector('#compareFile');
+  root.querySelector('#comparePick')?.addEventListener('click', () => compareFile?.click());
+  compareFile?.addEventListener('change', async () => {
+    const f = compareFile.files?.[0];
+    compareFile.value = '';
+    if (!f) return;
+    let theirs;
+    try { theirs = normalizeStore(JSON.parse(await f.text())); }
+    catch { return toast('That file isn’t a tierlist export.'); }
+    const box = root.querySelector('#compareBox');
+    if (!box) return;
+    box.innerHTML = compareResultsHTML(compareLibraries(s, theirs));
+    box.hidden = false;
+    toast('Compared — nothing was merged into your library');
   });
 
   const setTheme = (t) => { document.documentElement.dataset.theme = t; s.theme = t; saveSoon(); syncThemeIcon(t); };
