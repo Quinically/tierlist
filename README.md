@@ -7,6 +7,20 @@ Posters/metadata come from TMDB (and TVDB/MDBList only if you add keys in Settin
 
 Not a streaming app — it tracks what you've watched and what you thought of it.
 
+## Screenshots
+
+A demo library (generated fixture data — not anyone's real watchlist):
+
+<img src="screenshots/wall.png" width="880" alt="Library poster wall with eras, statuses, tags and the Up next queue">
+
+<img src="screenshots/detail.png" width="880" alt="Title details: serif Overall with pillar scores, metric scores, one-liner, review and tags">
+
+<p><img src="screenshots/ranks.png" width="435" alt="Ranks on the Overall scale, S to F tiers"> <img src="screenshots/ranks-emotional.png" width="435" alt="Ranks on the Emotional scale — the same library tiered differently"></p>
+
+<img src="screenshots/enrich.png" width="880" alt="Enrichment setup asking one metric question at a time, with live Overall">
+
+<p><img src="screenshots/you.png" width="435" alt="Your stats: era drift, love vs craft, coverage and top rated"> <img src="screenshots/settings.png" width="435" alt="Settings: data file, privacy export toggles and scoring presets"></p>
+
 ## Running it
 
 You need Python 3.9+. That's the only dependency (the server is Python stdlib; the front end
@@ -43,7 +57,7 @@ Everything you see is stored in `data/tierlist.json`.
 - Any browser on this machine reads and writes the same file — http://localhost:8765 is the same library in Chrome, Helium, Firefox…
 - `data/tierlist.json.bak` holds the previous save (kept automatically, atomic writes).
 - Any AI or script with filesystem access can read it directly — that's the point of a file over browser storage.
-- `Settings → Export backup (.json)` downloads a dated copy. `Restore backup…` replaces the library after a two-step confirm.
+- `Settings → Export (.json)` downloads a dated copy. The **Export includes** toggles (Reviews / One-liners / Unclean titles) let you leave your writing — or the titles you flagged “Hide in Clean view” — out of the exported copy when sharing a library; your library itself always keeps everything. `Restore backup…` replaces the library after a two-step confirm.
 - `Erase everything…` **renames** the data file to `tierlist.json.erased-<timestamp>` — never deletes.
 
 The file is the same shape the old tierlist app exported, plus `version: 2`. Old exports
@@ -80,6 +94,10 @@ A pillar with no scores drops out and its share is redistributed. Blank cells ne
 in the data model (`item.weights`) and the Settings panel edits the global weights.
 Foggy and forgotten titles never get an Overall — they live in their own memory lane.
 
+**Ranks — taste scales (key `2`):** the same scores, sliced four ways — Overall (your active preset), **Emotional** (Enjoyment alone), **Critic** (craft alone), **Meaning** (Impact alone) — each tiered on fixed bands (S 9–10 · A 8–9 · B 7–8 · C 5–7 · D 3–5 · F below 3). Blank on a scale is *unscored*, never F, and memory-lane titles get no tier on any scale. Click a poster to open it.
+
+**Enrichment setup:** instead of a bulk rate-everything table, new libraries get a one-time, one-question-at-a-time setup (`#/enrich`, from Settings → Enrichment setup or the empty wall) that walks each title metric by metric — explaining what each score means, adapted to the title (animation vs live-action craft, and so on). Blank legitimately means “never attempted it”, `c` means conflicted, answers save as you go, and each title ends with a place for your one-liner and review. “Can’t judge the rest? Finish it” completes a title as-is (unwatched or unjudgeable) so the queue moves on, and Review enrichment can reopen it later.
+
 ## You — your stats
 
 The **You** view (key `3`) is computed live from scores you already entered — nothing is invented and nothing leaves the machine. Era drift (average Overall per era, with the n's), averages by category/type/status, your metric profile (what you score highest, what you leave blank, what you set ×2 but rarely use), love vs craft splits, marked-vs-calculated rating gaps, conflicted (`c`) cells, the memory lane, and everything not yet scored. Foggy/forgot titles never contribute an Overall anywhere. Click any title to open it. Titles also carry **alternative titles** from TMDB (original + localized names) — searchable on the wall, shown in details under “Also known as”, and editable there. Tag definitions are managed in **Settings → Tags** (rename/recolor/merge/delete with use-counts); the wall has a tag filter and a bulk “Tag multiple” mode.
@@ -113,7 +131,7 @@ python3 server.py 8765
 
 Layout: `server.py` (stdlib HTTP, static + `/api/data` GET/PUT/DELETE, atomic writes) ·
 `src/` (front end, ES modules, no build step) · `seed/tierlist.json` (bundle loaded on first
-run only, after you click Import) · `tests/` · `data/` (your library; git-ignored by convention).
+run only, after you click Import) · `tests/` · `screenshots/` (README/release images, demo data only) · `data/` (your library; git-ignored — never commit it).
 
 TMDB needs your free key (Settings → TMDB; themoviedb.org → Settings → API) — no key is bundled in the source.
 
