@@ -67,7 +67,7 @@ export function renderSettings() {
           <label class="export-opt"><input type="checkbox" id="exportUnclean" checked /> <span>Unclean titles</span></label>
           <button class="btn-link" type="button" id="exportIncludeAll">Include all</button>
         </div>
-        <p class="you-meta export-note" style="margin-top:6px">Untick to leave your writing out of the exported copy — for sharing a library or building an AI prompt. Your library always keeps everything; only the download changes.</p>
+        <p class="you-meta export-note" style="margin-top:6px">Untick to leave your writing out of the exported copy — for sharing a library or building an AI prompt. Your library always keeps everything; only the download changes. Exports never include your API keys — paste them again after restoring on another machine.</p>
         <div class="panel-actions" style="margin-top:12px">
           <button class="btn btn-soft" id="exportBackup">Export (.json)</button>
           <button class="btn btn-soft" id="exportCsv">Export spreadsheet (.csv)</button>

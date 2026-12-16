@@ -9,10 +9,13 @@
 //   includeUncleanTitles — titles flagged hideInClean           default true
 // Excluded fields are deleted from the copy (normalizeStore backfills '' on
 // import) and excluded unclean titles are dropped from it entirely. Episode
-// notes, scores, the marked rating and tags always ride along — they are
-// data, not prose. When options are passed at all, the copy carries
-// `exportedWith` saying what was left in; internal saves pass no options and
-// stay byte-for-byte the old shape.
+// notes are writing too, so they strip with the one-liners toggle; episode
+// scores, the marked rating and tags always ride along — they are data.
+// Whenever options are passed (i.e. any downloaded export), secrets are
+// ALWAYS redacted — TMDB key, MDBList key, TVDB key+PIN, AIOStreams base —
+// so a shared file can never carry credentials; the on-disk store is
+// untouched (internal saves pass no options and keep byte-for-byte shape).
+// The copy carries `exportedWith` saying what was left in.
 
 export function buildExportDoc(state, options = null) {
   if (!state) return null;
@@ -25,9 +28,18 @@ export function buildExportDoc(state, options = null) {
     if (!includeUncleanTitles) doc.library = (doc.library || []).filter(i => !i.hideInClean);
     for (const item of doc.library || []) {
       if (!includeReviews) delete item.review;
-      if (!includeNotes) delete item.note;
+      if (!includeNotes) {
+        delete item.note;
+        for (const ep of Object.values(item.episodes || {})) if (ep) delete ep.note;
+      }
     }
-    doc.exportedWith = { reviews: includeReviews, notes: includeNotes, uncleanTitles: includeUncleanTitles };
+    doc.apiKey = '';
+    if (doc.integrations) {
+      if (doc.integrations.mdblist) doc.integrations.mdblist.apiKey = '';
+      if (doc.integrations.tvdb) { doc.integrations.tvdb.apiKey = ''; doc.integrations.tvdb.pin = ''; }
+      if (doc.integrations.aiostreams) doc.integrations.aiostreams.baseUrl = '';
+    }
+    doc.exportedWith = { reviews: includeReviews, notes: includeNotes, uncleanTitles: includeUncleanTitles, secretsRedacted: true };
   }
   return doc;
 }

@@ -21,7 +21,7 @@ test('no options: plain copy, everything kept, no marker', () => {
 test('include-all options keep writing and say so', () => {
   const doc = buildExportDoc(state(), { includeReviews: true, includeNotes: true });
   assert.equal(doc.library[0].review, 'a long review');
-  assert.deepEqual(doc.exportedWith, { reviews: true, notes: true, uncleanTitles: true });
+  assert.deepEqual(doc.exportedWith, { reviews: true, notes: true, uncleanTitles: true, secretsRedacted: true });
 });
 
 test('excluding reviews/one-liners strips only the copy, never the store', () => {
@@ -29,19 +29,22 @@ test('excluding reviews/one-liners strips only the copy, never the store', () =>
   const doc = buildExportDoc(s, { includeReviews: false, includeNotes: false });
   assert.equal('review' in doc.library[0], false);
   assert.equal('note' in doc.library[0], false);
-  assert.deepEqual(doc.exportedWith, { reviews: false, notes: false, uncleanTitles: true });
-  // Original untouched; scores, marked rating and episode notes ride along.
+  assert.deepEqual(doc.exportedWith, { reviews: false, notes: false, uncleanTitles: true, secretsRedacted: true });
+  // Original untouched; scores and marked rating ride along. Episode notes
+  // are writing, so they strip with the one-liners toggle.
   assert.equal(s.library[0].review, 'a long review');
   assert.equal(s.library[0].note, 'a one-liner');
   assert.equal(doc.library[0].rating, '9/10');
-  assert.equal(doc.library[0].episodes['1:1'].note, 'episode note');
+  assert.equal('note' in doc.library[0].episodes['1:1'], false);
+  assert.equal(s.library[0].episodes['1:1'].note, 'episode note');
 });
 
 test('each exclusion is independent', () => {
   const doc = buildExportDoc(state(), { includeReviews: false });
   assert.equal('review' in doc.library[0], false);
   assert.equal(doc.library[0].note, 'a one-liner');
-  assert.deepEqual(doc.exportedWith, { reviews: false, notes: true, uncleanTitles: true });
+  assert.deepEqual(doc.exportedWith, { reviews: false, notes: true, uncleanTitles: true, secretsRedacted: true });
+  assert.equal(doc.library[0].episodes['1:1'].note, 'episode note'); // notes kept -> episode notes kept
 });
 
 test('excluding unclean titles drops flagged titles from the copy only', () => {
@@ -50,7 +53,7 @@ test('excluding unclean titles drops flagged titles from the copy only', () => {
   s.library.push({ id: 'c', title: 'Clean One', hideInClean: false, review: 'x', note: 'y' });
   const doc = buildExportDoc(s, { includeUncleanTitles: false });
   assert.deepEqual(doc.library.map(i => i.id), ['a', 'c']);
-  assert.deepEqual(doc.exportedWith, { reviews: true, notes: true, uncleanTitles: false });
+  assert.deepEqual(doc.exportedWith, { reviews: true, notes: true, uncleanTitles: false, secretsRedacted: true });
   // Store untouched: flagged title still there, writing kept by default.
   assert.equal(s.library.length, 3);
   assert.equal(doc.library[0].review, 'a long review');
@@ -61,6 +64,28 @@ test('unclean titles are included by default', () => {
   s.library.push({ id: 'u', title: 'Unclean One', hideInClean: true });
   const doc = buildExportDoc(s, { includeReviews: false });
   assert.deepEqual(doc.library.map(i => i.id), ['a', 'u']);
+});
+
+test('downloaded exports always redact secrets; internal saves keep them', () => {
+  const s = state();
+  s.apiKey = 'tmdb-secret';
+  s.integrations = {
+    mdblist: { apiKey: 'mdb-secret', lastSyncAt: '2026-01-01' },
+    tvdb: { apiKey: 'tvdb-secret', pin: '1234' },
+    aiostreams: { baseUrl: 'https://example.invalid' },
+  };
+  const doc = buildExportDoc(s, { includeReviews: true, includeNotes: true });
+  assert.equal(doc.apiKey, '');
+  assert.equal(doc.integrations.mdblist.apiKey, '');
+  assert.equal(doc.integrations.tvdb.apiKey, '');
+  assert.equal(doc.integrations.tvdb.pin, '');
+  assert.equal(doc.integrations.aiostreams.baseUrl, '');
+  assert.equal(doc.integrations.mdblist.lastSyncAt, '2026-01-01'); // non-secret metadata kept
+  // Store untouched.
+  assert.equal(s.apiKey, 'tmdb-secret');
+  assert.equal(s.integrations.tvdb.pin, '1234');
+  // No options = internal persist shape: secrets retained for the on-disk file.
+  assert.equal(buildExportDoc(s).apiKey, 'tmdb-secret');
 });
 
 test('null state stays null', () => {
