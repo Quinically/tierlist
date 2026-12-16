@@ -97,3 +97,22 @@ test('tonight buckets: continue, start, finish-soon, rewatch-memory', () => {
   assert.equal(b.rewatchMemory[0].id, 'd');
   assert.ok(b.oneSitting.some(x => x.item.id === 'c')); // planning movie, 100 min
 });
+
+test('tonight start: numeric addedAt orders oldest first; foggy watching never continues', () => {
+  const s2 = {
+    metrics,
+    library: [
+      movie('new', 'Newer', { status: 'planning', watchNext: true, addedAt: 200000 }),
+      movie('old', 'Older', { status: 'planning', watchNext: true, addedAt: 100000 }),
+      {
+        id: 'fz', title: 'Foggy Show', type: 'tv', status: 'watching', foggy: true, scores: {},
+        seasons: [{ number: 1, episodeCount: 2 }],
+        episodes: { '1:1': { season: 1, number: 1, title: 'One', watched: true } },
+        enrich: { reviewed: {}, doneAt: '' },
+      },
+    ],
+  };
+  const b = tonightBuckets(s2);
+  assert.deepEqual(b.start.map(i => i.id), ['old', 'new']);
+  assert.ok(!b.continue.some(x => x.item.id === 'fz'));
+});

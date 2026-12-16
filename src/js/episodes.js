@@ -65,18 +65,29 @@ export function setEpisodeNote(item, season, number, note) {
 
 // Metadata merge (TMDB season / MDBList plays):
 // fills descriptive fields, preserves every user field untouched.
-export function mergeEpisodeMeta(item, list) {
+export function mergeEpisodeMeta(item, list, { overwrite = false } = {}) {
   let merged = 0;
   for (const m of list || []) {
     if (!m || !Number.isFinite(+m.season) || !Number.isFinite(+m.number)) continue;
     const ep = upsertEpisode(item, m.season, m.number);
-    if (m.title && !ep.title) ep.title = String(m.title).slice(0, 220);
-    else if (m.title && ep.title !== m.title && !ep.rating && !ep.note && !ep.watched) ep.title = String(m.title).slice(0, 220);
-    if (m.overview && !ep.overview) ep.overview = String(m.overview).slice(0, 1200);
-    if (m.still && !ep.still) ep.still = String(m.still);
-    if (m.airDate && !ep.airDate) ep.airDate = String(m.airDate).slice(0, 10);
-    if (m.tmdbId && !ep.tmdbId) ep.tmdbId = m.tmdbId;
-    merged++;
+    let changed = false;
+    const set = (field, value) => { if (value && ep[field] !== value) { ep[field] = value; changed = true; } };
+    if (overwrite) {
+      // Explicit Refresh: metadata fields follow TMDB; user fields untouched.
+      set('title', m.title ? String(m.title).slice(0, 220) : '');
+      set('overview', m.overview ? String(m.overview).slice(0, 1200) : '');
+      set('still', String(m.still || ''));
+      set('airDate', String(m.airDate || '').slice(0, 10));
+      if (m.tmdbId) set('tmdbId', m.tmdbId);
+    } else {
+      if (m.title && !ep.title) set('title', String(m.title).slice(0, 220));
+      else if (m.title && ep.title !== m.title && !ep.rating && !ep.note && !ep.watched) set('title', String(m.title).slice(0, 220));
+      if (m.overview && !ep.overview) set('overview', String(m.overview).slice(0, 1200));
+      if (m.still && !ep.still) set('still', String(m.still));
+      if (m.airDate && !ep.airDate) set('airDate', String(m.airDate).slice(0, 10));
+      if (m.tmdbId && !ep.tmdbId) set('tmdbId', m.tmdbId);
+    }
+    if (changed) merged++;
   }
   return merged;
 }
@@ -178,6 +189,15 @@ export function backfillCompletedWatched(item) {
   if (!item || item.status !== 'completed' || item.foggy || item.forgot) return 0;
   const eps = episodeList(item);
   if (!eps.length || eps.some(e => e.watched)) return 0;
+  // Only backfill from a guide known complete for regular seasons — a
+  // partial fetch must never mark a subset watched and block the rest.
+  const regularMeta = displaySeasons(item).filter(s => s.number >= 1 && +s.episodeCount > 0);
+  if (regularMeta.length) {
+    for (const s of regularMeta) {
+      const stored = eps.filter(e => epDisplaySeason(e) === s.number).length;
+      if (stored < +s.episodeCount) return 0;
+    }
+  } else if (!eps.some(e => epDisplaySeason(e) >= 1)) return 0;
   const at = /^\d{4}-\d{2}-\d{2}/.test(String(item.watchFinished || '')) ? String(item.watchFinished).slice(0, 10) : '';
   let marked = 0;
   for (const ep of eps) {

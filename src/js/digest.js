@@ -22,8 +22,12 @@ const slim = (i, metrics, shares) => ({
   ...(i.note ? { oneLiner: i.note } : {}),
 });
 
-export function buildDigest(state, exportOpts = { includeReviews: false, includeNotes: false, includeUncleanTitles: false }) {
-  const clean = buildExportDoc(state, exportOpts);
+const SAFE_OPTS = { includeReviews: false, includeNotes: false, includeUncleanTitles: false };
+// Safe defaults must survive null/{} callers: normalize here, never widen.
+const normalizeOpts = (o) => (o ? { ...SAFE_OPTS, ...o } : { ...SAFE_OPTS });
+
+export function buildDigest(state, exportOpts = null) {
+  const clean = buildExportDoc(state, normalizeOpts(exportOpts));
   if (!clean) return null;
   const metrics = clean.metrics || [];
   const shares = pillarShares(clean);
@@ -66,8 +70,10 @@ export function buildDigest(state, exportOpts = { includeReviews: false, include
     })),
     topRated: rated.slice(0, 10).map(x => slim(x.item, metrics, shares)),
     bottomRated: [...rated].sort((a, b) => a.overall - b.overall).slice(0, 5).map(x => slim(x.item, metrics, shares)),
-    planning: lib.filter(i => i.status === 'planning').map(i => ({ title: i.title, year: i.year || null, type: i.type || null, watchNext: !!i.watchNext })),
-    memoryLane: lib.filter(isMemory).map(i => ({
+    planningTotal: lib.filter(i => i.status === 'planning').length,
+    planning: lib.filter(i => i.status === 'planning').slice(0, 50).map(i => ({ title: i.title, year: i.year || null, type: i.type || null, watchNext: !!i.watchNext })),
+    memoryTotal: lib.filter(isMemory).length,
+    memoryLane: lib.filter(isMemory).slice(0, 50).map(i => ({
       title: i.title, year: i.year || null, kind: i.foggy ? 'foggy' : 'forgot', memoryEnjoyment: i.memoryEnjoyment ?? null,
     })),
     wrapped: (() => { const w = buildWrapped(clean); return { year: w.year, finished: w.finished, coverage: w.coverage, topGenres: w.topGenres, avgOverall: w.avgOverall }; })(),
@@ -89,8 +95,8 @@ export function buildDigestPrompt(state, exportOpts) {
   return { system: SYSTEM, prompt, digest };
 }
 
-export function buildWrappedPrompt(state, year = null, exportOpts = { includeReviews: false, includeNotes: false, includeUncleanTitles: false }) {
-  const clean = buildExportDoc(state, exportOpts);
+export function buildWrappedPrompt(state, year = null, exportOpts = null) {
+  const clean = buildExportDoc(state, normalizeOpts(exportOpts));
   if (!clean) return null;
   const w = buildWrapped(clean, year);
   const prompt = [

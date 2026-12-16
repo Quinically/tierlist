@@ -31,6 +31,11 @@ export function buildExportDoc(state, options = null) {
       if (!includeNotes) {
         delete item.note;
         for (const ep of Object.values(item.episodes || {})) if (ep) delete ep.note;
+        delete item.frameMeta;
+        delete item.frameTags;
+        delete item.progress;
+        delete item.watchStarted;
+        delete item.watchFinished;
       }
     }
     doc.apiKey = '';
@@ -40,6 +45,11 @@ export function buildExportDoc(state, options = null) {
       if (doc.integrations.aiostreams) doc.integrations.aiostreams.baseUrl = '';
       if (doc.integrations.openrouter) doc.integrations.openrouter.apiKey = '';
     }
+    // Legacy top-level secret spellings (older saves / hand-edited files) must
+    // never ride along either — normalizeStore folds them into integrations
+    // and purges them from the live store, but be/delete-defensive here too.
+    for (const k of ['traktClientId', 'traktClientSecret', 'traktAccessToken', 'traktRefreshToken', 'traktTokenExpiry', 'mdblistApiKey', 'tvdbApiKey', 'tvdbPin', 'aioStreamsBase']) delete doc[k];
+    for (const k of Object.keys(doc)) if (/secret|token/i.test(k)) delete doc[k];
     doc.exportedWith = { reviews: includeReviews, notes: includeNotes, uncleanTitles: includeUncleanTitles, secretsRedacted: true };
   }
   return doc;

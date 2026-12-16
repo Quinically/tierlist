@@ -35,32 +35,37 @@ export function compareLibraries(mine, theirs) {
   const theirLib = theirs?.library || [];
 
   const byTmdb = new Map(), byImdb = new Map(), byTitleYear = new Map();
+  const firstWins = (map, key, t) => { if (!map.has(key)) map.set(key, t); };
   for (const t of theirLib) {
-    if (t.tmdbId != null) byTmdb.set(`${t.type || ''}:${t.tmdbId}`, t);
-    if (t.imdbId) byImdb.set(String(t.imdbId), t);
-    byTitleYear.set(`${keyTitle(t.title)}|${t.year || ''}`, t);
+    if (t.tmdbId != null) firstWins(byTmdb, `${t.type || ''}:${t.tmdbId}`, t);
+    if (t.imdbId) firstWins(byImdb, String(t.imdbId), t);
+    const tk = keyTitle(t.title);
+    if (tk && t.year) firstWins(byTitleYear, `${tk}|${t.year}`, t);
   }
   const match = (m) => {
     if (m.tmdbId != null && byTmdb.has(`${m.type || ''}:${m.tmdbId}`)) return byTmdb.get(`${m.type || ''}:${m.tmdbId}`);
     if (m.imdbId && byImdb.has(String(m.imdbId))) return byImdb.get(String(m.imdbId));
-    return byTitleYear.get(`${keyTitle(m.title)}|${m.year || ''}`) || null;
+    const tk = keyTitle(m.title);
+    if (!tk || !m.year) return null;
+    return byTitleYear.get(`${tk}|${m.year}`) || null;
   };
 
-  const usedTheir = new Set();
+  const pairedTheir = new Set();  // consumed by an actual pair
+  const matchedTheir = new Set(); // exists on their side (paired or not)
   const paired = [];
   const onlyMineRated = [];
   for (const m of myLib) {
     if (isMemory(m)) continue;
     const myOv = itemOverall(m, myMetrics, myShares);
     const t = match(m);
-    if (t && !usedTheir.has(t.id)) usedTheir.add(t.id);
-    else if (t) { /* already paired with another of mine — treat as unmatched */ }
-    if (!t || !usedTheir.has(t.id) || isMemory(t)) {
+    if (!t || isMemory(t) || pairedTheir.has(t.id)) {
       if (myOv !== null) onlyMineRated.push({ item: m, overall: myOv });
       continue;
     }
+    matchedTheir.add(t.id);
     const theirOv = itemOverall(t, theirMetrics, theirShares);
-    if (myOv === null || theirOv === null) continue;
+    if (myOv === null || theirOv === null) continue; // matched, but not co-rated: neither only-list
+    pairedTheir.add(t.id);
     paired.push({
       mine: m, theirs: t, myOverall: myOv, theirOverall: theirOv,
       diff: Math.round(Math.abs(myOv - theirOv) * 10) / 10,
@@ -70,7 +75,7 @@ export function compareLibraries(mine, theirs) {
   }
 
   const onlyTheirsRated = theirLib
-    .filter(t => !usedTheir.has(t.id) && !isMemory(t))
+    .filter(t => !matchedTheir.has(t.id) && !isMemory(t))
     .map(t => ({ item: t, overall: itemOverall(t, theirMetrics, theirShares) }))
     .filter(x => x.overall !== null)
     .sort((a, b) => b.overall - a.overall);
@@ -79,7 +84,8 @@ export function compareLibraries(mine, theirs) {
   const commonTop = paired
     .filter(p => tierForScore(p.myOverall) === 'S' || tierForScore(p.myOverall) === 'A')
     .filter(p => tierForScore(p.theirOverall) === 'S' || tierForScore(p.theirOverall) === 'A')
-    .sort((a, b) => (b.myOverall + b.theirOverall) - (a.myOverall + a.theirOverall));
+    .sort((a, b) => (b.myOverall + b.theirOverall) - (a.myOverall + a.theirOverall))
+    .slice(0, 10);
 
   return {
     paired,

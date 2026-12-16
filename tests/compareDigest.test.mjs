@@ -90,3 +90,37 @@ test('openrouter: posts to the chat endpoint with the bearer key; missing key th
   assert.equal(JSON.parse(seen.init.body).model, 'some/model');
   await assert.rejects(() => fetchOpenRouterText({ apiKey: '', prompt: 'hi', fetchImpl: fake }), /No OpenRouter API key/);
 });
+
+test('compare: duplicate matches pair once; unrated matches neither pair nor vanish', () => {
+  const dupMine = {
+    metrics, pillarPreset: 'balanced',
+    library: [
+      mk({ id: 'a', title: 'Alpha', tmdbId: 1, scores: { [E]: 9, [S]: 9, [I]: 9 } }),
+      mk({ id: 'a2', title: 'Alpha Again', tmdbId: 1, scores: { [E]: 8, [S]: 8, [I]: 8 } }),
+      mk({ id: 'u', title: 'Unrated Mine', tmdbId: 7, scores: {} }),
+    ],
+  };
+  const dupTheirs = {
+    metrics, pillarPreset: 'balanced',
+    library: [
+      mk({ id: 'x', title: 'Alpha', tmdbId: 1, scores: { [E]: 10, [S]: 10, [I]: 10 } }),
+      mk({ id: 'v', title: 'Unrated Mine', tmdbId: 7, scores: { [E]: 9, [S]: 9, [I]: 9 } }),
+    ],
+  };
+  const c = compareLibraries(dupMine, dupTheirs);
+  assert.equal(c.counts.paired, 1); // second Alpha must not double-pair
+  assert.deepEqual(c.onlyMineRated.map(x => x.item.id), ['a2']);
+  assert.deepEqual(c.onlyTheirsRated, []); // Unrated Mine exists on both sides: neither list
+});
+
+test('digest: null and {} opts keep safe defaults (no writing leaks)', () => {
+  const state = {
+    ...mine,
+    library: mine.library.map(i => ({ ...i, review: 'private review text', note: 'private one-liner' })),
+  };
+  for (const opts of [null, {}]) {
+    const built = buildDigestPrompt(state, opts);
+    assert.ok(!built.prompt.includes('private review text'));
+    assert.ok(!built.prompt.includes('private one-liner'));
+  }
+});

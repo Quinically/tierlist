@@ -11,8 +11,11 @@ import { titleWatchMinutes, formatWatchTime } from './taste.js';
 const round1 = (n) => Math.round(n * 10) / 10;
 const avgOf = (vals) => (vals.length ? round1(vals.reduce((a, b) => a + b, 0) / vals.length) : null);
 export const yearOf = (txt) => {
-  const m = String(txt || '').match(/\b(19|20)\d{2}\b/);
-  return m ? +m[0] : null;
+  const s = String(txt || '');
+  const iso = s.match(/\b(?:19|20)\d{2}-\d{2}-\d{2}\b/);
+  if (iso) return +iso[0].slice(0, 4);
+  const years = [...new Set((s.match(/\b(?:19|20)\d{2}\b/g) || []).map(Number))];
+  return years.length === 1 ? years[0] : null; // ambiguous multi-year free text claims nothing
 };
 
 export function buildWrapped(state, year = null) {
@@ -69,11 +72,14 @@ export function buildWrapped(state, year = null) {
     topRated: ratedInYear.slice(0, 5),
     bottomRated: [...ratedInYear].sort((a, b) => a.overall - b.overall).slice(0, 3),
     avgOverall: avgOf(ratedInYear.map(x => x.overall)),
-    pillars: {
-      love: avgOf(inYear.map(i => pillarBreakdown(i, metrics).love).filter(v => v !== null)),
-      craft: avgOf(inYear.map(i => pillarBreakdown(i, metrics).craft).filter(v => v !== null)),
-      meaning: avgOf(inYear.map(i => pillarBreakdown(i, metrics).meaning).filter(v => v !== null)),
-    },
+    pillars: (() => {
+      const ps = inYear.map(i => pillarBreakdown(i, metrics));
+      return {
+        love: avgOf(ps.map(p => p.love).filter(v => v !== null)),
+        craft: avgOf(ps.map(p => p.craft).filter(v => v !== null)),
+        meaning: avgOf(ps.map(p => p.meaning).filter(v => v !== null)),
+      };
+    })(),
     watchMinutes: timed ? minutes : null,
     watchDisplay: timed ? formatWatchTime(minutes) : null,
     timedTitles: timed,
@@ -94,11 +100,11 @@ export function wrappedNarrative(w) {
   }
   const lines = [];
   lines.push(`Your ${w.year} in finishes: ${w.finished} title${w.finished === 1 ? '' : 's'} marked finished that year (${w.coverage.datedCount} of ${w.coverage.completedTotal} completed titles carry a dated finish at all).`);
-  if (w.watchDisplay) lines.push(`About ${w.watchDisplay} of it, from cached runtimes (${w.timedTitles} titles timed).`);
+  if (w.watchDisplay) lines.push(`${w.watchDisplay} of it, from cached runtimes (${w.timedTitles} titles timed).`);
   if (w.topRated.length) lines.push(`Top of the year: ${w.topRated.map(x => `${x.item.title} (${x.overall.toFixed(1)})`).join(' · ')}.`);
   if (w.topGenres.length) lines.push(`Mostly watched: ${w.topGenres.map(g => `${g.name} (${g.count})`).join(', ')}.`);
   if (w.avgOverall !== null) lines.push(`Average Overall ${w.avgOverall.toFixed(1)} across rated finishes.`);
   if (w.episodes.datedInYear) lines.push(`Episodes ticked with that year’s date: ${w.episodes.datedInYear}.`);
-  lines.push(`${w.memoryCount} titles sit in the memory lane — foggy or forgotten, never scored, never in a Wrapped number.`);
+  if (w.memoryCount) lines.push(`${w.memoryCount} titles sit in the memory lane — foggy or forgotten, never scored, never in a Wrapped number.`);
   return lines.join('\n');
 }

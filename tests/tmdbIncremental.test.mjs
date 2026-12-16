@@ -27,7 +27,8 @@ test('incompleteSeasons: grown/new season and unknown counts are fetched', () =>
   const partial = show({ episodes: eps(1, 1) });
   assert.deepEqual(incompleteSeasons(partial), [1, 2]);
   const noMeta = show({ seasons: [] });
-  assert.deepEqual(incompleteSeasons(noMeta), [1]);
+  assert.deepEqual(incompleteSeasons(noMeta), []); // unknown count + entries stored = complete, never refetch-loops
+  assert.deepEqual(incompleteSeasons(show({ seasons: [], episodes: {} })), [1]); // nothing stored -> fetch season 1
 });
 
 test('fetchAllSeasonEpisodes: no network at all when every season is complete', async () => {
@@ -63,5 +64,36 @@ test('fetchAllSeasonEpisodes: fetches only the incomplete season and preserves u
     assert.equal(item.episodes['1:1'].note, 'keep me');
     assert.equal(item.episodes['1:1'].rating, 9);
     assert.equal(item.episodes['3:1'].title, 'New One');
+  } finally { globalThis.fetch = orig; }
+});
+
+test('untitled stored episodes count as stored (no refetch loop); force refresh overwrites meta only', async () => {
+  const untitled = show({
+    episodes: {
+      '1:1': { season: 1, number: 1, title: '', watched: true },
+      '1:2': { season: 1, number: 2, title: '', watched: true },
+      ...eps(2, 2),
+    },
+  });
+  assert.deepEqual(incompleteSeasons(untitled), []);
+
+  const item = show();
+  const orig = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    const season = /season\/(\d+)/.exec(String(url))[1];
+    return {
+      ok: true,
+      json: async () => ({ episodes: [1, 2].map(n => ({ season_number: +season, episode_number: n, name: `Fresh S${season}E${n}`, overview: 'new ov', still_path: null, air_date: '2026-02-02', id: n })) }),
+    };
+  };
+  try {
+    const merged = await fetchAllSeasonEpisodes(item, { apiKey: 'k' }, { force: true });
+    assert.equal(urls.length, 2); // both seasons forced
+    assert.equal(item.episodes['1:1'].title, 'Fresh S1E1'); // meta overwritten
+    assert.equal(item.episodes['1:1'].rating, 9); // user data preserved
+    assert.equal(item.episodes['1:1'].note, 'keep me');
+    assert.ok(merged >= 2);
   } finally { globalThis.fetch = orig; }
 });

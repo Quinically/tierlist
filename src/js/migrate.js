@@ -159,7 +159,7 @@ const ITEM_DEFAULTS = () => ({
   frameTags: {},
   // v2.1 — episodes + external identity/scores (display + sync only).
   imdbId: '', tvdbId: null,
-  seasons: [], episodes: {}, nextEpisode: null,
+  seasons: [], episodes: {}, nextEpisode: null, seasonsCheckedAt: '',
   tvdbSeasons: [], seasonSplit: '', seasonSplitAt: '',
   mdblistRating: null, mdblistState: '', mdblistSyncedAt: '', mdblistRatingsAt: '',
   externalRatings: {}, trailerYoutube: '', runtimeMinutes: null,
@@ -335,7 +335,13 @@ export function normalizeStore(doc) {
     metrics: Array.isArray(doc.metrics) && doc.metrics.length
       ? ensureCoreMetrics(doc.metrics.map(m => ({ id: m.id || uid(), name: String(m.name || 'Metric'), weight: Number.isFinite(+m.weight) ? +m.weight : 1 })))
       : blank.metrics,
-    vtags: Array.isArray(doc.vtags) && doc.vtags.length ? doc.vtags : blank.vtags,
+    vtags: Array.isArray(doc.vtags) && doc.vtags.length
+      ? doc.vtags.filter(t => t && typeof t === 'object').map(t => ({
+        ...t,
+        label: String(t.label || 'Tag').slice(0, 64),
+        color: /^#[0-9a-fA-F]{6}$/.test(String(t.color || '')) ? t.color : '#8A8A96',
+      }))
+      : blank.vtags,
     watchSites: Array.isArray(doc.watchSites) ? doc.watchSites : [],
     collections: Array.isArray(doc.collections) ? doc.collections : [],
     scales: Array.isArray(doc.scales) ? doc.scales : [],
@@ -370,6 +376,11 @@ export function normalizeStore(doc) {
     episodeBands: cleanEpisodeBands(doc.episodeBands),
   };
   delete store.exportedAt;
+  // Legacy top-level secret spellings were folded into integrations above —
+  // purge them (and any inert legacy Trakt credentials) from the live shape.
+  for (const k of ['mdblistApiKey', 'tvdbApiKey', 'tvdbPin', 'aioStreamsBase']) delete store[k];
+  for (const k of ['traktClientId', 'traktClientSecret', 'traktAccessToken', 'traktRefreshToken']) store[k] = '';
+  store.traktTokenExpiry = 0;
   if (!store.activeScaleId && store.scales[0]) store.activeScaleId = store.scales[0].id;
   return store;
 }

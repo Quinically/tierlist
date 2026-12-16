@@ -91,6 +91,24 @@ test('downloaded exports always redact secrets; internal saves keep them', () =>
   assert.equal(buildExportDoc(s).apiKey, 'tmdb-secret');
 });
 
+test('legacy top-level secrets never ride along in downloaded exports', () => {
+  const s = state();
+  s.traktClientSecret = 'trakt-secret';
+  s.traktAccessToken = 'trakt-token';
+  s.mdblistApiKey = 'legacy-mdblist';
+  s.tvdbPin = 'legacy-pin';
+  s.aioStreamsBase = 'https://legacy.example';
+  s.library[0].frameMeta = { 'shot.png': { time: 'my private time note' } };
+  s.library[0].frameTags = { 'shot.png': ['secret-character'] };
+  s.library[0].progress = 'halfway through my private watch';
+  const doc = buildExportDoc(s, { includeReviews: false, includeNotes: false });
+  const json = JSON.stringify(doc);
+  for (const secret of ['trakt-secret', 'trakt-token', 'legacy-mdblist', 'legacy-pin', 'legacy.example', 'my private time note', 'secret-character', 'halfway through my private watch']) {
+    assert.ok(!json.includes(secret), `export leaked: ${secret}`);
+  }
+  assert.equal(s.traktClientSecret, 'trakt-secret'); // store untouched
+});
+
 test('null state stays null', () => {
   assert.equal(buildExportDoc(null), null);
 });
