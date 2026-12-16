@@ -73,6 +73,7 @@ test('downloaded exports always redact secrets; internal saves keep them', () =>
     mdblist: { apiKey: 'mdb-secret', lastSyncAt: '2026-01-01' },
     tvdb: { apiKey: 'tvdb-secret', pin: '1234' },
     aiostreams: { baseUrl: 'https://example.invalid' },
+    openrouter: { apiKey: 'or-secret', model: 'some/model' },
   };
   const doc = buildExportDoc(s, { includeReviews: true, includeNotes: true });
   assert.equal(doc.apiKey, '');
@@ -80,6 +81,8 @@ test('downloaded exports always redact secrets; internal saves keep them', () =>
   assert.equal(doc.integrations.tvdb.apiKey, '');
   assert.equal(doc.integrations.tvdb.pin, '');
   assert.equal(doc.integrations.aiostreams.baseUrl, '');
+  assert.equal(doc.integrations.openrouter.apiKey, '');
+  assert.equal(doc.integrations.openrouter.model, 'some/model'); // model id is not a secret
   assert.equal(doc.integrations.mdblist.lastSyncAt, '2026-01-01'); // non-secret metadata kept
   // Store untouched.
   assert.equal(s.apiKey, 'tmdb-secret');

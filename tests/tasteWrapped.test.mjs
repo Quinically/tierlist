@@ -1,0 +1,99 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { computeTaste, formatWatchTime } from '../src/js/taste.js';
+import { tonightBuckets } from '../src/js/tonight.js';
+import { buildWrapped, wrappedNarrative } from '../src/js/wrapped.js';
+
+const metrics = [
+  { id: 'enjoyment', name: 'Enjoyment', weight: 1 },
+  { id: 'story', name: 'Story', weight: 2 },
+  { id: 'impact', name: 'Impact', weight: 1 },
+];
+const E = 'enjoyment', S = 'story', I = 'impact';
+
+const movie = (id, title, o = {}) => ({
+  id, title, year: '2020', type: 'movie', status: 'completed', era: 'P3',
+  genres: ['Drama'], scores: {}, episodes: {}, seasons: [], foggy: false, forgot: false,
+  enrich: { reviewed: {}, doneAt: '' }, addedAt: '2026-01-01', ...o,
+});
+
+const state = {
+  metrics, pillarPreset: 'balanced', phases: [{ code: 'P3', name: 'P3 · Now' }],
+  vtags: [{ id: 'tag-x', label: 'Favorite', color: '#c9b48a' }],
+  library: [
+    movie('a', 'Alpha', {
+      genres: ['Drama', 'Romance'], runtimeMinutes: 120, vtags: ['tag-x'],
+      scores: { [E]: 10, [S]: 2, [I]: 2 }, watchFinished: '2026-03-01',
+    }),
+    movie('b', 'Beta', {
+      genres: ['Drama'], runtimeMinutes: 90,
+      scores: { [E]: 8, [S]: 8, [I]: 8 }, watchFinished: '2026-05-01',
+    }),
+    movie('c', 'Gamma', {
+      genres: ['Comedy'], status: 'planning', runtimeMinutes: 100, scores: {},
+      enrich: { reviewed: { [E]: true, [S]: true }, doneAt: '' },
+    }),
+    movie('d', 'Delta', {
+      genres: ['Drama'], status: 'completed', foggy: true, scores: { [E]: 10 }, memoryEnjoyment: 7,
+    }),
+    {
+      id: 'e', title: 'Echo Series', year: '2021', type: 'tv', status: 'watching', era: 'P3',
+      genres: ['Drama', 'Sci-Fi & Fantasy'], runtimeMinutes: 50,
+      scores: { [E]: 8, [S]: 8 },
+      seasons: [{ number: 1, episodeCount: 4 }],
+      episodes: {
+        '1:1': { season: 1, number: 1, title: 'One', watched: true, rating: 8, watchedAt: '2026-02-01' },
+        '1:2': { season: 1, number: 2, title: 'Two', watched: true, rating: 6, watchedAt: '2026-02-08' },
+      },
+      enrich: { reviewed: { [E]: true }, doneAt: '' }, addedAt: '2026-01-02',
+    },
+  ],
+};
+
+test('taste DNA: planning and foggy never count toward the denominator', () => {
+  const t = computeTaste(state);
+  assert.equal(t.dna.watchedTotal, 3); // Alpha, Beta, Echo (not planning Gamma, not foggy Delta)
+  assert.equal(t.dna.basedOn, 3);
+  assert.equal(t.dna.top.name, 'Drama');
+  assert.equal(t.dna.top.pct, 100);
+  assert.equal(t.counts.completed, 2);
+  assert.equal(t.counts.ongoing, 1);
+  assert.equal(t.counts.episodesWatched, 2);
+});
+
+test('watch time: movies by runtime, series by watched episodes x runtime; missing is counted not guessed', () => {
+  const t = computeTaste(state);
+  // Alpha 120 + Beta 90 + Echo 2 eps x 50 = 310
+  assert.equal(t.watchTime.minutes, 310);
+  assert.equal(t.watchTime.display, '~5h 10m');
+  assert.equal(t.watchTime.missingRuntime, 0);
+  assert.equal(formatWatchTime(64 * 1440 + 16 * 60), '~64d 16h');
+});
+
+test('fingerprint: divisive + preset flip surfaces the love/craft split', () => {
+  const t = computeTaste(state);
+  assert.equal(t.divisive[0].item.id, 'a'); // love 10 vs craft/meaning 2
+  assert.ok(t.presetFlips.some(f => f.item.id === 'a' && f.presetId === 'heart'));
+});
+
+test('wrapped: only dated finishes claim a year, coverage prints beside it', () => {
+  const w = buildWrapped(state);
+  assert.equal(w.year, 2026);
+  assert.equal(w.finished, 2);
+  assert.equal(w.coverage.completedTotal, 2);
+  assert.equal(w.episodes.datedInYear, 2); // Echo eps dated 2026-02
+  assert.match(wrappedNarrative(w), /2 of 2 completed titles carry a dated finish/);
+  const undated = buildWrapped({ ...state, library: state.library.map(i => ({ ...i, watchFinished: '' })) });
+  assert.equal(undated.year, null);
+  assert.match(wrappedNarrative(undated), /No dated finishes yet/);
+});
+
+test('tonight buckets: continue, start, finish-soon, rewatch-memory', () => {
+  const b = tonightBuckets(state);
+  assert.equal(b.continue[0].item.id, 'e');
+  assert.equal(b.continue[0].next.number, 3);
+  assert.equal(b.finishSoon[0].item.id, 'e'); // exactly 2 pending metrics left
+  assert.ok(!b.finishSoon.some(x => x.item.id === 'c')); // planning excluded from finish-soon
+  assert.equal(b.rewatchMemory[0].id, 'd');
+  assert.ok(b.oneSitting.some(x => x.item.id === 'c')); // planning movie, 100 min
+});

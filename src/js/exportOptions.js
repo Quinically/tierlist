@@ -38,6 +38,7 @@ export function buildExportDoc(state, options = null) {
       if (doc.integrations.mdblist) doc.integrations.mdblist.apiKey = '';
       if (doc.integrations.tvdb) { doc.integrations.tvdb.apiKey = ''; doc.integrations.tvdb.pin = ''; }
       if (doc.integrations.aiostreams) doc.integrations.aiostreams.baseUrl = '';
+      if (doc.integrations.openrouter) doc.integrations.openrouter.apiKey = '';
     }
     doc.exportedWith = { reviews: includeReviews, notes: includeNotes, uncleanTitles: includeUncleanTitles, secretsRedacted: true };
   }

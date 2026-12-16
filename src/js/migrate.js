@@ -73,6 +73,10 @@ export function cleanIntegrations(raw, doc = {}) {
       apiKey: pick(tvdb.apiKey, pick(doc.tvdbApiKey, '')),
       pin: pick(tvdb.pin, pick(doc.tvdbPin, '')),
     },
+    openrouter: {
+      apiKey: pick(src.openrouter?.apiKey, ''),
+      model: pick(src.openrouter?.model, ''),
+    },
   };
 }
 
