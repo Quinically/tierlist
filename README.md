@@ -9,7 +9,7 @@ Not a streaming app — it tracks what you've watched and what you thought of it
 
 ## Screenshots
 
-A demo library (generated fixture data — not anyone's real watchlist):
+A demo library (well-known public titles with real TMDB poster art and demo scores — not anyone's real watchlist):
 
 <img src="screenshots/wall.png" width="880" alt="Library poster wall with eras, statuses, tags and the Up next queue">
 
