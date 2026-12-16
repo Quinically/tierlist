@@ -11,15 +11,15 @@ Not a streaming app — it tracks what you've watched and what you thought of it
 
 A demo library (well-known public titles with real TMDB poster art and demo scores — not anyone's real watchlist):
 
-<img src="screenshots/wall.png" width="880" alt="Library poster wall with eras, statuses, tags and the Up next queue">
+<img src="screenshots/v2/wall.png" width="880" alt="Library poster wall with eras, statuses, tags and the Up next queue">
 
-<img src="screenshots/detail.png" width="880" alt="Title details: serif Overall with pillar scores, metric scores, one-liner, review and tags">
+<img src="screenshots/v2/detail.png" width="880" alt="Title details: serif Overall with pillar scores, metric scores, one-liner, review and tags">
 
-<p><img src="screenshots/ranks.png" width="435" alt="Ranks on the Overall scale, S to F tiers"> <img src="screenshots/ranks-emotional.png" width="435" alt="Ranks on the Emotional scale — the same library tiered differently"></p>
+<p><img src="screenshots/v2/ranks.png" width="435" alt="Ranks on the Overall scale, S to F tiers"> <img src="screenshots/v2/ranks-emotional.png" width="435" alt="Ranks on the Emotional scale — the same library tiered differently"></p>
 
-<img src="screenshots/enrich.png" width="880" alt="Enrichment setup asking one metric question at a time, with live Overall">
+<img src="screenshots/v2/enrich.png" width="880" alt="Enrichment setup asking one metric question at a time, with live Overall">
 
-<p><img src="screenshots/you.png" width="435" alt="Your stats: era drift, love vs craft, coverage and top rated"> <img src="screenshots/settings.png" width="435" alt="Settings: data file, privacy export toggles and scoring presets"></p>
+<p><img src="screenshots/v2/you.png" width="435" alt="Your stats: era drift, love vs craft, coverage and top rated"> <img src="screenshots/v2/settings.png" width="435" alt="Settings: data file, privacy export toggles and scoring presets"></p>
 
 ## Running it
 
