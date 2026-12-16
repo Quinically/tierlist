@@ -242,8 +242,7 @@ function wrappedPanel(w, hasAiKey) {
     <pre class="wrapped-text" id="wrappedText">${escapeHTML(narrative)}</pre>
     <div class="panel-actions">
       <button class="btn btn-soft" type="button" data-copy-from="#wrappedText">Copy Wrapped text</button>
-      <button class="btn btn-primary" type="button" id="aiWrapped" ${hasAiKey ? '' : 'disabled aria-describedby="aiWrappedHint"'}>Write it with AI</button>
-      ${hasAiKey ? '' : '<span class="you-meta export-note" id="aiWrappedHint">Add an OpenRouter key in Settings to enable AI writing — the text above always works offline.</span>'}
+      ${hasAiKey ? '<button class="btn btn-primary" type="button" id="aiWrapped">Write it with AI</button>' : '<span class="you-meta export-note">AI writing is available with an OpenRouter key in Settings — the text above always works offline.</span>'}
     </div>
     <pre class="wrapped-text" id="wrappedAi" role="status" aria-live="polite" aria-label="AI-written Wrapped" hidden></pre>`;
   return panel('Wrapped', body, { span: true, lede: `An honest year in finishes${w.year ? ` — ${w.year}` : ''}. Coverage: ${w.coverage.datedCount} of ${w.coverage.completedTotal} non-memory completed titles carry a dated finish year; undated finishes are never assigned one. With an OpenRouter key (Settings), AI writes the narrative from these same numbers — without one, the built-in text stands.` });

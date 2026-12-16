@@ -179,8 +179,8 @@ export function renderSettings() {
         <p class="you-meta export-note key-guide"><strong>Get a free MDBList key:</strong> sign in at <a href="https://mdblist.com/preferences/#api" target="_blank" rel="noopener">mdblist.com/preferences/#api</a> → <strong>Preferences → API</strong> section → generate/copy your API key → paste it above, then Test connection.</p>
         <div class="panel-actions">
           <button class="btn btn-soft" id="saveMdbKey">Save key</button>
-          <button class="btn btn-soft" id="testMdb">Test connection</button>
-          <button class="btn btn-primary" id="syncMdb">Sync from MDBList…</button>
+          <button class="btn btn-soft" id="testMdb" ${s.integrations?.mdblist?.apiKey ? '' : 'hidden'}>Test connection</button>
+          <button class="btn btn-primary" id="syncMdb" ${s.integrations?.mdblist?.apiKey ? '' : 'hidden'}>Sync from MDBList…</button>
         </div>
         <p class="you-meta" style="margin-top:8px" id="mdbMeta">${s.integrations?.mdblist?.lastSyncAt ? `Last sync ${escapeHTML(s.integrations.mdblist.lastSyncAt)}` : 'Never synced yet.'} Sync asks per title — you tick exactly what comes in.</p>
         <div id="mdbSyncBox" hidden></div>
@@ -525,9 +525,17 @@ export function bindSettings(root, { toast, rerender }) {
 
   // ---- integrations -------------------------------------------------------
   if (!s.integrations) s.integrations = { mdblist: { apiKey: '', lastSyncAt: '', lastActivities: null }, aiostreams: { baseUrl: '' } };
+  // Key-gated actions stay hidden until a key exists (saved or just typed) —
+  // no dead buttons for options that cannot work yet.
+  const syncMdbVisibility = () => {
+    const has = !!(root.querySelector('#mdblistKeyInput')?.value.trim() || s.integrations.mdblist.apiKey);
+    for (const id of ['#testMdb', '#syncMdb']) { const el = root.querySelector(id); if (el) el.hidden = !has; }
+  };
+  root.querySelector('#mdblistKeyInput')?.addEventListener('input', syncMdbVisibility);
   root.querySelector('#saveMdbKey')?.addEventListener('click', () => {
     s.integrations.mdblist.apiKey = root.querySelector('#mdblistKeyInput').value.trim();
     saveSoon();
+    syncMdbVisibility();
     toast(s.integrations.mdblist.apiKey ? 'MDBList key saved on this machine' : 'MDBList key cleared');
   });
   root.querySelector('#testMdb')?.addEventListener('click', async (e) => {

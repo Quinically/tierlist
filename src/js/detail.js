@@ -229,7 +229,7 @@ function detailHTML(item, s) {
           <span class="menubtn-lines" aria-hidden="true"><span></span><span></span><span></span></span>
         </button>
         <div class="detail-menu" id="detailMenu" role="menu" aria-label="Title actions" hidden>
-          <button class="detail-menu-item" type="button" id="refreshMetaBtn" role="menuitem">Refresh metadata<span class="menu-sub">TMDB posters/episodes + TVDB season split</span></button>
+          ${s.apiKey ? '<button class="detail-menu-item" type="button" id="refreshMetaBtn" role="menuitem">Refresh metadata<span class="menu-sub">TMDB posters/episodes + TVDB season split</span></button>' : ''}
           <button class="detail-menu-item" type="button" id="bandSettingsBtn" role="menuitem">Episode grid bands…<span class="menu-sub">colours &amp; labels for the grid (Settings)</span></button>
           <p class="menu-note" id="enrichNote"></p>
         </div>
@@ -550,7 +550,7 @@ function bindEpisodes(band, item, s, save) {
   function renderGrid() {
     const grid = episodeGrid(item);
     if (!grid.seasons.length || !grid.rows) {
-      listEl.innerHTML = '<p class="episodes-empty">No episode data yet — it loads itself when you open the title (⋯ → Refresh metadata if stuck).</p>';
+      listEl.innerHTML = `<p class="episodes-empty">No episode data yet — ${s.apiKey ? 'it loads itself when you open the title (⋯ → Refresh metadata if stuck).' : 'add a TMDB key in Settings and episode guides load themselves.'}</p>`;
       return;
     }
     const bands = (s.episodeBands && s.episodeBands.length ? s.episodeBands : defaultEpisodeBands());
@@ -640,7 +640,7 @@ function bindEpisodes(band, item, s, save) {
     if (state.sort === 'unwatched') eps = [...eps].sort((a, b) => (a.watched - b.watched) || (a.number - b.number));
     if (state.sort === 'rated') eps = [...eps].sort((a, b) => ((typeof b.rating === 'number' ? b.rating : -1) - (typeof a.rating === 'number' ? a.rating : -1)) || (a.number - b.number));
     if (!eps.length) {
-      listEl.innerHTML = `<p class="episodes-empty">${state.query ? 'No episodes match that search.' : item.tmdbId ? 'No episode data yet — it loads itself when you open the title (⋯ → Refresh metadata if stuck).' : 'No TMDB link for this title — episodes come from TMDB enrichment or MDBList sync.'}</p>`;
+      listEl.innerHTML = `<p class="episodes-empty">${state.query ? 'No episodes match that search.' : item.tmdbId ? (s.apiKey ? 'No episode data yet — it loads itself when you open the title (⋯ → Refresh metadata if stuck).' : 'No episode data yet — add a TMDB key in Settings and episode guides load themselves.') : 'No TMDB link for this title — episodes come from TMDB enrichment or MDBList sync.'}</p>`;
       return;
     }
     listEl.innerHTML = eps.map(ep => {
