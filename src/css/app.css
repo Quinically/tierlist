@@ -702,6 +702,8 @@ body.lock-scroll { overflow: hidden; }
 .export-opt { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-soft); cursor: pointer; }
 .export-opt input { accent-color: var(--accent); width: 14px; height: 14px; flex: none; }
 .export-note { white-space: normal; line-height: 1.5; }
+.key-guide { margin: 8px 0 0; max-width: 72ch; }
+.key-guide a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 
 /* ---------- shell + sidebar (full UX restructure) ---------- */
 .shell { display: flex; min-height: 100vh; align-items: stretch; }

@@ -137,7 +137,8 @@ export function renderSettings() {
 
       <section class="panel">
         <h2>TMDB key</h2>
-        <p>Posters and metadata come from TMDB. Paste your free key (themoviedb.org → Settings → API) — no key is bundled in the source. It stays only in your data file on this machine.</p>
+        <p>Posters and metadata come from TMDB. Paste your free key below — no key is bundled in the source. It stays only in your data file on this machine.</p>
+        <p class="you-meta export-note key-guide"><strong>Get a free TMDB key:</strong> sign up / log in at <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org/settings/api</a> → <strong>Settings → API</strong> → fill the short request form (app name + what you&rsquo;ll use it for) → copy the <strong>API Key (v3)</strong> shown there (not the Read Access Token) and paste it below.</p>
         <div class="field" style="margin-bottom:8px">
           <input id="tmdbKeyInput" type="text" autocomplete="off" spellcheck="false" placeholder="${escapeHTML(s.apiKey ? 'your key (saved)' : 'paste your TMDB key')}" value="${escapeHTML(s.apiKey || '')}" />
         </div>
@@ -154,6 +155,7 @@ export function renderSettings() {
           <label for="mdblistKeyInput">MDBList API key <span class="you-meta">(mdblist.com → Preferences → API — stays on this machine, in your data file)</span></label>
           <input id="mdblistKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="${escapeHTML(s.integrations?.mdblist?.apiKey ? 'saved (hidden)' : 'paste your MDBList API key')}" value="${escapeHTML(s.integrations?.mdblist?.apiKey || '')}" />
         </div>
+        <p class="you-meta export-note key-guide"><strong>Get a free MDBList key:</strong> sign in at <a href="https://mdblist.com/preferences/#api" target="_blank" rel="noopener">mdblist.com/preferences/#api</a> → <strong>Preferences → API</strong> section → generate/copy your API key → paste it above, then Test connection.</p>
         <div class="panel-actions">
           <button class="btn btn-soft" id="saveMdbKey">Save key</button>
           <button class="btn btn-soft" id="testMdb">Test connection</button>
@@ -180,6 +182,7 @@ export function renderSettings() {
           <label for="tvdbPinInput">TVDB subscriber PIN <span class="you-meta">(only for user-supported keys — blank otherwise)</span></label>
           <input id="tvdbPinInput" type="password" autocomplete="off" spellcheck="false" placeholder="blank for most keys" value="${escapeHTML(s.integrations?.tvdb?.pin || '')}" />
         </div>
+        <p class="you-meta export-note key-guide"><strong>Get a TVDB v4 key:</strong> log in at <a href="https://thetvdb.com/api-information" target="_blank" rel="noopener">thetvdb.com/api-information</a> → <strong>Dashboard → Account → API Keys</strong> → <strong>Create a v4 API Key</strong> (project name + description) → copy the key. <strong>PIN:</strong> only if your key is marked user-supported/subscriber — then use the subscriber PIN from your TVDB subscription (<a href="https://support.thetvdb.com/kb/faq.php?id=82" target="_blank" rel="noopener">TVDB support FAQ</a>); leave PIN blank for ordinary project keys.</p>
         <div class="panel-actions"><button class="btn btn-soft" id="saveTvdb">Save TVDB key</button></div>
         <p class="you-meta" style="margin-top:8px">Applies automatically during enrichment (app open / add title / Refresh metadata) when a series has a TVDB id — currently all 62 of yours do.</p>
       </section>

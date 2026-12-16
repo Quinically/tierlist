@@ -133,7 +133,7 @@ Layout: `server.py` (stdlib HTTP, static + `/api/data` GET/PUT/DELETE, atomic wr
 `src/` (front end, ES modules, no build step) · `seed/tierlist.json` (bundle loaded on first
 run only, after you click Import) · `tests/` · `screenshots/` (README/release images, demo data only) · `data/` (your library; git-ignored — never commit it).
 
-TMDB needs your free key (Settings → TMDB; themoviedb.org → Settings → API) — no key is bundled in the source.
+API keys are optional and stay only in your data file — guides with direct links sit under each key field in Settings: TMDB (free; [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) → Settings → API → copy the API Key v3), MDBList (free; [mdblist.com/preferences/#api](https://mdblist.com/preferences/#api) → Preferences → API), TVDB v4 (free project key or subscriber; [thetvdb.com/api-information](https://thetvdb.com/api-information) → Dashboard → Account → API Keys → Create a v4 API Key; PIN only for user-supported keys). AniList needs no key. No key is bundled in the source.
 
 **Privacy for contributors/forks:** `data/` (your library, API keys, screenshots) and
 `integration-keys.local.txt` are git-ignored and must never be committed — `.gitignore`
