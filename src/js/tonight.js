@@ -2,7 +2,7 @@
 // queue data. No schema, no fetching: episode progress, enrich pending
 // counts, runtimes and memoryEnjoyment are already in the file. The view
 // passes its clean-filtered library, exactly like You/Ranks do.
-import { episodeProgress, nextUnwatched } from './episodes.js';
+import { episodeProgress, nextUnwatched, episodeList } from './episodes.js';
 import { pendingMetrics, enrichable } from './enrichProgress.js';
 
 const addedAt = (i) => {
@@ -28,16 +28,21 @@ export function tonightBuckets(state) {
     const nx = nextOf(i);
     if (!nx) continue;
     const prog = progOf(i);
-    cont.push({ item: i, next: nx, lastWatchedAt: prog.lastWatched?.at || '', pct: prog.pct });
+    const watchedEps = episodeList(i).filter(e => e.watched)
+      .sort((a, b) => String(b.watchedAt || '').localeCompare(String(a.watchedAt || '')) || (b.season - a.season) || (b.number - a.number));
+    const lastRating = typeof watchedEps[0]?.rating === 'number' ? watchedEps[0].rating : null;
+    cont.push({ item: i, next: nx, lastWatchedAt: prog.lastWatched?.at || '', pct: prog.pct, lastRating });
   }
-  // Stalest first: oldest last-watched (undated last), then title.
+  // Freshest first (momentum): most recently ticked on top, undated last.
   cont.sort((a, b) =>
-    (a.lastWatchedAt || '9999').localeCompare(b.lastWatchedAt || '9999') ||
+    String(b.lastWatchedAt || '').localeCompare(String(a.lastWatchedAt || '')) ||
     String(a.item.title || '').localeCompare(String(b.item.title || '')));
 
   const start = lib
     .filter(i => !isMemory(i) && i.status === 'planning' && (i.watchNext || i.priority != null))
-    .sort((a, b) => ((a.priority ?? 99) - (b.priority ?? 99)) || (addedAt(a) - addedAt(b)));
+    .sort((a, b) => ((a.priority ?? 99) - (b.priority ?? 99))
+      || ((+a.runtimeMinutes > 0 ? +a.runtimeMinutes : 9999) - (+b.runtimeMinutes > 0 ? +b.runtimeMinutes : 9999))
+      || (addedAt(b) - addedAt(a)));
 
   const oneSitting = [];
   for (const i of lib) {
@@ -63,7 +68,7 @@ export function tonightBuckets(state) {
     .sort((a, b) => a.pending - b.pending || String(a.item.title || '').localeCompare(String(b.item.title || '')));
 
   const rewatchMemory = lib
-    .filter(i => i.foggy || i.forgot)
+    .filter(i => (i.foggy || i.forgot) && i.status !== 'dropped')
     .sort((a, b) => ((b.memoryEnjoyment ?? -1) - (a.memoryEnjoyment ?? -1)) || String(a.title || '').localeCompare(String(b.title || '')));
 
   return { continue: cont, start, oneSitting, finishSoon, rewatchMemory };

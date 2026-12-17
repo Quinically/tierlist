@@ -224,7 +224,7 @@ function tonightHTML(s) {
   for (const x of b.continue.slice(0, 4)) {
     const rt = +x.item.runtimeMinutes;
     push('Continue', x.item, `${episodeCode(x.next)} next`,
-      `${episodeCode(x.next)}${x.next.title ? ` ${x.next.title}` : ''}${Number.isFinite(rt) && rt > 0 ? ` · ${rt} min` : ''} — you left it ${leftPhrase(x.lastWatchedAt)}`, 'data-recap="1"', { lastWatchedAt: x.lastWatchedAt });
+      `${episodeCode(x.next)}${x.next.title ? ` ${x.next.title}` : ''}${Number.isFinite(rt) && rt > 0 ? ` · ${rt} min` : ''} — you left it ${leftPhrase(x.lastWatchedAt)}`, 'data-recap="1"', { lastWatchedAt: x.lastWatchedAt, lastRating: x.lastRating });
   }
   for (const it of b.start.slice(0, 4)) {
     const rt = +it.runtimeMinutes;
@@ -243,28 +243,36 @@ function tonightHTML(s) {
   // within 14 days outranks everything; long-stale Continue demotes below
   // Start/One sitting and wears its staleness in the reason.
   const contPicks = picks.filter(p => p.bucket === 'Continue');
+  for (const p of contPicks) {
+    const stale = p.meta?.lastWatchedAt && (Date.now() - Date.parse(p.meta.lastWatchedAt)) > 14 * 86400000;
+    p.label = stale ? 'Stale' : 'Continue';
+  }
   const fresh = contPicks
     .filter(p => p.meta?.lastWatchedAt && (Date.now() - Date.parse(p.meta.lastWatchedAt)) <= 14 * 86400000)
-    .sort((a, b) => String(b.meta.lastWatchedAt).localeCompare(String(a.meta.lastWatchedAt)))[0];
+    .sort((a, b) => ((b.meta.lastRating ?? -1) - (a.meta.lastRating ?? -1)) || String(b.meta.lastWatchedAt).localeCompare(String(a.meta.lastWatchedAt)))[0];
+  const undatedHot = contPicks
+    .filter(p => !p.meta?.lastWatchedAt && (p.meta?.lastRating ?? -1) >= 8)
+    .sort((a, b) => (b.meta.lastRating - a.meta.lastRating))[0];
   const hero = fresh
+    || undatedHot
     || picks.find(p => p.bucket === 'Start')
     || picks.find(p => p.bucket === 'One sitting')
     || contPicks[0]
     || picks[0];
-  if (hero.bucket === 'Continue' && !fresh) {
+  if (hero.bucket === 'Continue' && hero !== fresh && hero !== undatedHot) {
     hero.reason = `Stale — you left it ${leftPhrase(hero.meta?.lastWatchedAt)} (${hero.sub}). Resume it, or quit it in details and it stops coming back.`;
   }
   const heroImg = hero.item.backdrop || hero.item.image;
   const heroHTML = `<article class="tonight-hero">
     ${heroImg ? `<img class="tonight-hero-img" src="${escapeHTML(heroImg)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}
     <div class="tonight-hero-body">
-      <span class="tonight-label">Tonight's pick — ${escapeHTML(hero.bucket)}</span>
+      <span class="tonight-label">Tonight's pick — ${escapeHTML(hero.label || hero.bucket)}</span>
       <h3 class="tonight-hero-title">${escapeHTML(hero.item.title)}</h3>
       <p class="tonight-hero-reason">${escapeHTML(hero.reason)}</p>
       <button type="button" class="btn btn-primary" data-upnext="${escapeHTML(hero.item.id)}" ${hero.attrs}>Open it →</button>
     </div>
   </article>`;
-  const rowHTML = picks.filter(pk => pk !== hero).map(pk => tonightItemHTML(pk.item, `${pk.bucket} · ${pk.sub}`, `${pk.item.title} — ${pk.bucket}: ${pk.sub}`, pk.attrs)).join('');
+  const rowHTML = picks.filter(pk => pk !== hero).map(pk => tonightItemHTML(pk.item, `${pk.label || pk.bucket} · ${pk.sub}`, `${pk.item.title} — ${pk.label || pk.bucket}: ${pk.sub}`, pk.attrs)).join('');
   return `<section class="upnext tonight" aria-label="Tonight"><div class="wall-group-head"><h2>Tonight</h2><span class="meta">pick one, watch one</span></div>${heroHTML}${rowHTML ? `<div class="upnext-row">${rowHTML}</div>` : ''}</section>`;
 }
 

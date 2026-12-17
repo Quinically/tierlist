@@ -98,7 +98,7 @@ test('tonight buckets: continue, start, finish-soon, rewatch-memory', () => {
   assert.ok(b.oneSitting.some(x => x.item.id === 'c')); // planning movie, 100 min
 });
 
-test('tonight start: numeric addedAt orders oldest first; foggy watching never continues', () => {
+test('tonight start: newest first at equal priority/runtime; foggy watching never continues', () => {
   const s2 = {
     metrics,
     library: [
@@ -113,8 +113,33 @@ test('tonight start: numeric addedAt orders oldest first; foggy watching never c
     ],
   };
   const b = tonightBuckets(s2);
-  assert.deepEqual(b.start.map(i => i.id), ['old', 'new']);
+  assert.deepEqual(b.start.map(i => i.id), ['new', 'old']); // momentum over oldest-debt guilt
   assert.ok(!b.continue.some(x => x.item.id === 'fz'));
+});
+
+test('tonight continue: freshest tick first, undated last, dropped never almost-scored', () => {
+  const show = (id, watchedAt, rating) => ({
+    id, title: id, type: 'tv', status: 'watching', scores: {},
+    seasons: [{ number: 1, episodeCount: 3 }],
+    episodes: {
+      '1:1': { season: 1, number: 1, title: 'One', watched: true, rating, watchedAt },
+      '1:2': { season: 1, number: 2, title: 'Two', watched: false },
+    },
+    enrich: { reviewed: {}, doneAt: '' },
+  });
+  const s3 = {
+    metrics,
+    library: [
+      show('stale', '2026-09-01', 9),
+      show('fresh', '2026-12-15', 4),
+      show('undated', '', 8),
+      movie('qd', 'Quit Show', { status: 'dropped', enrich: { reviewed: { [E]: true }, doneAt: '' } }),
+    ],
+  };
+  const b = tonightBuckets(s3);
+  assert.deepEqual(b.continue.map(x => x.item.id), ['fresh', 'stale', 'undated']);
+  assert.equal(b.continue[0].lastRating, 4);
+  assert.ok(!b.finishSoon.some(x => x.item.id === 'qd')); // dropped never resurfaces as homework
 });
 
 test('wrapped narrative names the love-vs-craft split, not just counts', () => {

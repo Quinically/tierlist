@@ -360,7 +360,7 @@ function detailHTML(item, s) {
           <input id="quitReason" type="text" placeholder="Dropped after S01E03 — pacing broke it" autocomplete="off" aria-label="Why are you quitting this title?" />
           <button type="button" class="btn btn-soft btn-sm" id="quitSave">Record quit</button>
         </div>
-        <p class="you-meta export-note" id="quitNote"></p>
+        <p class="you-meta export-note" id="quitNote">${item.status === 'dropped' && item.dropReason ? escapeHTML(item.dropReason) : ''}</p>
         <div class="field-row">
           <div class="field">
             <label for="fCategory">Category</label>
@@ -740,6 +740,7 @@ function bindEpisodes(band, item, s, save) {
         </div>
         <div class="ep-actions">
           <button type="button" class="ep-watch" data-ep-watch aria-pressed="${ep.watched ? 'true' : 'false'}">${ep.watched ? 'Watched' : 'Mark watched'}</button>
+          ${ep.watched ? `<button type="button" class="btn-link ep-quit" data-ep-quit>Quit here</button>` : ''}
           <label class="ep-rate">Score
             <input class="ep-rating${conflicted ? ' conflicted' : ''}" data-ep-rating inputmode="decimal" autocomplete="off"
                    value="${escapeHTML(String(ratingVal))}" aria-label="Score for ${episodeCode(ep)} (0–10, c, or blank)" placeholder="—" />
@@ -793,6 +794,15 @@ function bindEpisodes(band, item, s, save) {
       state.selectedKey = gotoBtn.dataset.epGoto;
       renderList();
       band.querySelector('.ep-grid-detail')?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    const quitBtn = e.target.closest('[data-ep-quit]');
+    if (quitBtn) {
+      const qRow = quitBtn.closest('[data-epkey]');
+      const [qs, qn] = (qRow?.dataset.epkey || '').split(':').map(Number);
+      const qEp = episodeList(item).find(x => +x.season === qs && +x.number === qn);
+      drawer.dataset.quitAfter = qEp ? episodeCode(qEp) : '';
+      drawer.querySelector('#quitToggleEp')?.click();
       return;
     }
     const btn = e.target.closest('[data-ep-watch]');
@@ -1172,7 +1182,9 @@ function bindDetail(drawer, item, s, onChange) {
     form.hidden = !form.hidden;
     if (!form.hidden) {
       const inp = drawer.querySelector('#quitReason');
-      if (inp && !inp.value && item.dropReason) inp.value = item.dropReason;
+      if (inp && !inp.value && item.dropReason) {
+        inp.value = item.dropReason.replace(/^Dropped after \S+\s*—\s*/, '').replace(/^Dropped\s*—\s*/, '');
+      }
       form.scrollIntoView({ block: 'center' });
       inp?.focus();
     }
@@ -1181,18 +1193,22 @@ function bindDetail(drawer, item, s, onChange) {
   drawer.querySelector('#quitToggleEp')?.addEventListener('click', toggleQuitForm);
   drawer.querySelector('#quitSave')?.addEventListener('click', () => {
     const reason = (drawer.querySelector('#quitReason')?.value || '').trim();
-    // Receipt names the last episode actually watched — never the next one.
+    // Receipt anchors on the episode being judged (Quit here sets
+    // drawer.dataset.quitAfter), else the last episode actually watched.
     const watchedEps = episodeList(item).filter(e => e.watched)
       .sort((a, b) => (a.season - b.season) || (a.number - b.number));
     const last = watchedEps[watchedEps.length - 1];
-    const code = last ? episodeCode(last) : '';
+    const code = drawer.dataset.quitAfter || (last ? episodeCode(last) : '');
+    delete drawer.dataset.quitAfter;
     item.status = 'dropped';
     item.watchNext = false;
-    item.dropReason = reason;
+    item.dropReason = code
+      ? `Dropped after ${code}${reason ? ` — ${reason}` : ''}`
+      : `Dropped${reason ? ` — ${reason}` : ''}`;
     const stSel = drawer.querySelector('#fStatus');
     if (stSel) stSel.value = 'dropped';
     const note = drawer.querySelector('#quitNote');
-    if (note) note.textContent = `Recorded quit${code ? ` after ${code}` : ''}${reason ? ` — ${reason}` : ''}. It will not resurface in Tonight or Up Next.`;
+    if (note) note.textContent = `${item.dropReason}. It will not resurface in Tonight or Up Next.`;
     save();
   });
   bindField('#fMemory', el => {
@@ -1204,7 +1220,6 @@ function bindDetail(drawer, item, s, onChange) {
 
   drawer.querySelector('#fStatus').addEventListener('change', e => {
     item.status = e.target.value;
-    if (item.status !== 'dropped') item.dropReason = '';
     if (item.status === 'completed' && !item.watchFinished) {
       item.watchFinished = new Date().toISOString().slice(0, 10);
       drawer.querySelector('#fFinished').value = item.watchFinished;
