@@ -1,7 +1,7 @@
 // wall.js — the poster wall. Posters first, your numbers on top.
 import { getState, saveSoon } from './store.js';
 import { itemOverall, pillarShares, effectiveOverall } from './scoring.js';
-import { escapeHTML, normTitle, statusLabel, setViewRefresh, searchHaystack, STATUSES } from './util.js';
+import { escapeHTML, normTitle, statusLabel, setViewRefresh, searchHaystack, searchSnippet, STATUSES } from './util.js';
 import { nextUnwatched, episodeProgress, episodeCode } from './episodes.js';
 import { tonightBuckets } from './tonight.js';
 
@@ -130,6 +130,7 @@ function cardHTML(item, index) {
       </span>
       ${s.showTitles !== false ? `<span class="card-name">${escapeHTML(item.title)}</span>` : ''}
       ${s.showMeta !== false ? `<span class="card-sub">${escapeHTML(item.year || '—')} · ${item.type === 'tv' ? 'series' : 'film'}</span>` : ''}
+      ${view.query ? (() => { const sn = searchSnippet(item, view.query); return sn ? `<span class="card-snippet"><span class="card-snippet-kind">${escapeHTML(sn.kind)}</span>${sn.html}</span>` : ''; })() : ''}
     </button>`;
 }
 

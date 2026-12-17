@@ -16,9 +16,50 @@ export function normTitle(s = '') {
 }
 
 // Everything the wall search matches against — including alternative titles,
-// so "Ippo", "Sousou" or "Hajimete" find their posters.
+// so "Ippo", "Sousou" or "Hajimete" find their posters, and your own episode
+// notes, so a half-remembered phrase from an episode note finds its show.
 export function searchHaystack(item) {
-  return `${item.title || ''} ${item.year || ''} ${(item.genres || []).join(' ')} ${(item.altTitles || []).join(' ')} ${item.note || ''} ${item.review || ''}`;
+  const epText = Object.values(item.episodes || {})
+    .map(e => `${e?.title || ''} ${e?.note || ''}`).join(' ');
+  return `${item.title || ''} ${item.year || ''} ${(item.genres || []).join(' ')} ${(item.altTitles || []).join(' ')} ${item.note || ''} ${item.review || ''} ${epText}`;
+}
+
+const escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// The matched line from your own writing, windowed around the hit and
+// highlighted. Returns { kind, html } with html already escaped + marked,
+// or null when the query only matched title/meta fields (nothing to show).
+export function searchSnippet(item, query, maxLen = 150) {
+  const rawQ = String(query || '').trim();
+  if (!rawQ) return null;
+  const sources = [];
+  if (item.note) sources.push({ text: String(item.note), kind: 'one-liner' });
+  if (item.review) sources.push({ text: String(item.review), kind: 'review' });
+  for (const e of Object.values(item.episodes || {})) {
+    if (e?.note) sources.push({ text: String(e.note), kind: 'episode note' });
+  }
+  const terms = [rawQ, ...normTitle(rawQ).split(' ').filter(Boolean)];
+  for (const src of sources) {
+    const lower = src.text.toLowerCase();
+    let idx = -1, term = '';
+    for (const t of terms) {
+      const i = lower.indexOf(t.toLowerCase());
+      if (i >= 0) { idx = i; term = t; break; }
+    }
+    if (idx < 0) continue;
+    const start = Math.max(0, idx - 55);
+    const end = Math.min(src.text.length, idx + term.length + 75, start + maxLen);
+    const slice = src.text.slice(start, end);
+    const highlighted = escapeHTML(slice).replace(
+      new RegExp(escapeRegExp(escapeHTML(term)), 'gi'),
+      (m) => `<mark>${m}</mark>`,
+    );
+    return {
+      kind: src.kind,
+      html: `${start > 0 ? '…' : ''}${highlighted}${end < src.text.length ? '…' : ''}`,
+    };
+  }
+  return null;
 }
 
 // "September 2026", "2019?", "summer 2011", "as a kid" — kept as free text.
