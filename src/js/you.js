@@ -195,9 +195,11 @@ function tastePanel(t) {
   const rest = t.dna.genres.slice(8);
   const restRated = rest.reduce((a, g) => a + g.rated, 0);
   const restAvg = restRated ? Math.round((rest.reduce((a, g) => a + (g.avgOverall || 0) * g.rated, 0) / restRated) * 10) / 10 : null;
-  const row = (name, pct, count, rated, avg, dim) => `<div class="genre-row"><span class="genre-name">${escapeHTML(name)}</span><span class="bar" role="img" aria-label="${pct}% of watched titles include ${escapeHTML(name)}"><span class="bar-fill${dim ? ' dim' : ''}" style="width:${pct}%"></span></span><span class="genre-meta">${pct}% · n=${count}${rated ? ` · avg ${fmt(avg)}` : ' · unrated'}</span></div>`;
+  const row = (name, pct, count, rated, avg, dim, clickable = true) => clickable
+    ? `<button type="button" class="genre-row genre-rowbtn" data-genre="${escapeHTML(name)}" title="Show ${escapeHTML(name)} on the wall"><span class="genre-name">${escapeHTML(name)}</span><span class="bar" role="img" aria-label="${pct}% of watched titles include ${escapeHTML(name)}"><span class="bar-fill${dim ? ' dim' : ''}" style="width:${pct}%"></span></span><span class="genre-meta">${pct}% · n=${count}${rated ? ` · avg ${fmt(avg)}` : ' · unrated'}</span></button>`
+    : `<div class="genre-row"><span class="genre-name">${escapeHTML(name)}</span><span class="bar" role="img" aria-label="${pct}% of watched titles include ${escapeHTML(name)}"><span class="bar-fill${dim ? ' dim' : ''}" style="width:${pct}%"></span></span><span class="genre-meta">${pct}% · n=${count}${rated ? ` · avg ${fmt(avg)}` : ' · unrated'}</span></div>`;
   const rows = top.map((g, i) => row(g.name, g.pct, g.count, g.rated, g.avgOverall, i > 0)).join('')
-    + (shown < t.dna.basedOn ? row('Others', Math.round(((t.dna.basedOn - shown) / t.dna.basedOn) * 100), t.dna.basedOn - shown, restRated, restAvg, true) : '');
+    + (shown < t.dna.basedOn ? row('Others', Math.round(((t.dna.basedOn - shown) / t.dna.basedOn) * 100), t.dna.basedOn - shown, restRated, restAvg, true, false) : '');
   const b = t.balance;
   const verdict = t.dna.watchedTotal >= 10 ? (b.moviePct >= 35 && b.moviePct <= 65 ? 'Balanced' : b.seriesPct > b.moviePct ? 'Series-led' : 'Movie-led') : null;
   const movieW = (b.movies + b.series) ? (b.movies / (b.movies + b.series) * 100).toFixed(1) : 0;
@@ -223,7 +225,7 @@ function fingerprintPanel(t) {
   const decadeRows = t.decades.filter(d => d.n >= 5).map(d => `<tr><td class="you-main">${escapeHTML(d.label)}</td><td>${d.n}</td><td class="you-num">${fmt(d.avgOverall)}</td><td class="you-bar">${barHTML(d.avgOverall)}</td><td class="you-meta">L ${fmt(d.love)} · C ${fmt(d.craft)} · M ${fmt(d.meaning)}</td></tr>`).join('');
   const divRows = t.divisive.map(x => `<li>${titleBtn(x.item)}<span class="you-meta">spread ${fmt(x.spread)} — love ${fmt(x.pillars.love)} · craft ${fmt(x.pillars.craft)} · meaning ${fmt(x.pillars.meaning)}${x.conflicted ? ` · ${x.conflicted} conflicted` : ''}</span></li>`).join('');
   const flipRows = t.presetFlips.map(f => `<li>${titleBtn(f.item)}<span class="you-meta">${escapeHTML(t.currentPresetLabel)} ${fmt(f.current)} → ${escapeHTML(f.presetLabel)} ${fmt(f.alt)} (${f.diff >= 0 ? '+' : ''}${fmt(f.diff)})</span></li>`).join('');
-  const blindRows = t.blindSpots.map(b => `<li><strong>${escapeHTML(b.genre)}</strong> <span class="you-meta">${b.watched} watched · ${b.rated} rated${b.avgOverall !== null ? ` · avg ${fmt(b.avgOverall)} vs your ${fmt(t.globalAvg)}` : ''}</span></li>`).join('');
+  const blindRows = t.blindSpots.map(b => `<li><button type="button" class="btn-link" data-blind-genre="${escapeHTML(b.genre)}" title="Show unstarted ${escapeHTML(b.genre)} on the wall"><strong>${escapeHTML(b.genre)}</strong></button> <span class="you-meta">${b.watched} watched · ${b.rated} rated${b.avgOverall !== null ? ` · avg ${fmt(b.avgOverall)} vs your ${fmt(t.globalAvg)}` : ''} — see your unstarted ones</span></li>`).join('');
   if (!decadeRows && !divRows && !flipRows && !blindRows) return '';
   const body = `
     ${decadeRows ? `<h4 class="you-sub">By release decade</h4><table class="you-table"><thead><tr><th>Decade</th><th>Titles</th><th>Avg</th><th aria-hidden="true"></th><th>Pillars</th></tr></thead><tbody>${decadeRows}</tbody></table>` : ''}
@@ -304,6 +306,13 @@ export function renderYou(state = getState()) {
 
 export function bindYou(root, { onOpen, toast } = {}) {
   root.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => onOpen(b.dataset.open)));
+  // Taste rows click through to the filtered wall (blind spots land on
+  // unstarted Planning titles in that genre).
+  root.querySelectorAll('[data-genre],[data-blind-genre]').forEach(b => b.addEventListener('click', () => {
+    const genre = b.dataset.genre || b.dataset.blindGenre;
+    try { sessionStorage.setItem('tierlist.wallHandoff', JSON.stringify(b.dataset.blindGenre ? { genre, status: 'planning' } : { genre })); } catch { /* private mode */ }
+    location.hash = '#/wall';
+  }));
   const copyText = async (text) => {
     try { await navigator.clipboard.writeText(text); return true; }
     catch {

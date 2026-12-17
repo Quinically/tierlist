@@ -4,7 +4,7 @@
 // through the same applyScoreInput + markMetricReviewed paths detail uses.
 import { getState, saveSoon } from './store.js';
 import { escapeHTML } from './util.js';
-import { applyScoreInput, effWeight, effectiveOverall, givenOverall, formatGiven } from './scoring.js';
+import { applyScoreInput, effWeight, effectiveOverall, givenOverall, formatGiven, pillarBreakdown } from './scoring.js';
 import { markMetricReviewed } from './enrichProgress.js';
 import { seanceDeck, seanceTruth, cDocketQueue } from './play.js';
 
@@ -87,15 +87,16 @@ function docketHTML(s) {
         <p class="you-lede">You marked <strong>${escapeHTML(metric.name)}</strong> conflicted (×${escapeHTML(String(effWeight(item, metric)))})${item.note ? ` — “${escapeHTML(item.note)}”` : ''}</p>
         ${item.review ? `<p class="docket-review">${escapeHTML(item.review.slice(0, 240))}${item.review.length > 240 ? '…' : ''}</p>` : ''}
         <p class="you-meta export-note">Everything else on this title: ${escapeHTML(others)}</p>
+        ${(() => { const p = pillarBreakdown(item, s.metrics); const pk = /enjoyment/i.test(metric.name) ? 'love' : /impact/i.test(metric.name) ? 'meaning' : 'craft'; return `<p class="you-meta export-note">Behind the c: love ${fmt(p.love)} · craft ${fmt(p.craft)} · meaning ${fmt(p.meaning)} — ${escapeHTML(metric.name)} sits in ${pk}.</p>`; })()}
         <p class="docket-scores">Measured <strong>${fmt(effectiveOverall(item, s.metrics, s))}</strong> · Given <strong>${givenOverall(item) === null ? '—' : fmt(givenOverall(item))}</strong> <span class="you-meta">— your gut overall, side by side with the computed one</span></p>
       </div>
     </div>
     <div class="panel-actions">
+      <button class="btn btn-primary docket-verdict" type="button" id="docketKeep">Keep c — on purpose</button>
       <input id="docketScore" type="text" inputmode="decimal" placeholder="0–10" aria-label="Score for ${escapeHTML(metric.name)}" style="width:84px">
-      <button class="btn btn-primary" type="button" id="docketSet">Rule: set score</button>
+      <button class="btn btn-primary docket-verdict" type="button" id="docketSet">Rule: set score</button>
       <input id="docketGiven" type="text" inputmode="decimal" placeholder="Given 0–10" aria-label="Your given overall score" style="width:104px">
       <button class="btn btn-soft" type="button" id="docketGivenSet">Set Given</button>
-      <button class="btn btn-soft" type="button" id="docketKeep">Keep c — on purpose</button>
       <button class="btn btn-soft" type="button" id="docketBlank">Blank — not attempted</button>
       <button class="btn-link" type="button" id="docketSkip">Skip</button>
       <button class="btn-link" type="button" data-open="${escapeHTML(item.id)}">Open details</button>

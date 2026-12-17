@@ -238,7 +238,7 @@ const applySearch = debounce(() => {
   const inp = document.getElementById('searchInput');
   setQuery(inp?.value || '');
   syncSearchClear();
-  if (view() !== 'wall') location.hash = '#/wall';
+  if (view() !== 'wall') { if (inp?.value.trim()) location.hash = '#/wall'; }
   else renderMain();
 }, 120);
 document.getElementById('searchInput').addEventListener('input', () => {
@@ -251,6 +251,7 @@ document.getElementById('searchInput').addEventListener('keydown', (e) => {
   e.preventDefault();
   e.stopPropagation();
   const inp = e.currentTarget;
+  applySearch.cancel();
   if (inp.value) { inp.value = ''; setQuery(''); syncSearchClear(); renderMain(); }
   else inp.blur();
 });
@@ -260,6 +261,7 @@ const syncSearchClear = () => {
   if (btn && inp) btn.hidden = !inp.value;
 };
 document.getElementById('searchClear')?.addEventListener('click', () => {
+  applySearch.cancel();
   const inp = document.getElementById('searchInput');
   inp.value = '';
   setQuery('');

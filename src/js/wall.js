@@ -1,11 +1,11 @@
 // wall.js — the poster wall. Posters first, your numbers on top.
 import { getState, saveSoon } from './store.js';
-import { itemOverall, pillarShares, effectiveOverall } from './scoring.js';
+import { itemOverall, pillarShares, effectiveOverall, givenOverall } from './scoring.js';
 import { escapeHTML, normTitle, statusLabel, setViewRefresh, searchHaystack, searchSnippet, STATUSES } from './util.js';
 import { nextUnwatched, episodeProgress, episodeCode } from './episodes.js';
 import { tonightBuckets } from './tonight.js';
 
-const view = { type: 'all', status: 'all', sort: 'added', query: '', tag: 'all', era: 'all', group: 'none', density: 'm', nextOnly: false, tagMode: false, selected: new Set() };
+const view = { type: 'all', status: 'all', sort: 'added', query: '', tag: 'all', era: 'all', genre: '', group: 'none', density: 'm', nextOnly: false, tagMode: false, selected: new Set() };
 
 const TYPE_FILTERS = [
   { v: 'all', label: 'All' },
@@ -22,7 +22,7 @@ export function resetWallPrefs() { prefsLoaded = false; }
 export function persistWallPrefs() {
   try {
     const st = getState();
-    st.wallPrefs = { sort: view.sort, group: view.group, type: view.type, status: view.status, era: view.era, tag: view.tag, nextOnly: view.nextOnly };
+    st.wallPrefs = { sort: view.sort, group: view.group, type: view.type, status: view.status, era: view.era, tag: view.tag, genre: view.genre, nextOnly: view.nextOnly };
     saveSoon();
   } catch { /* welcome screen */ }
 }
@@ -36,6 +36,7 @@ export function initWallPrefs(s) {
   if (p.era) view.era = p.era;
   if (p.tag) view.tag = p.tag;
   if (p.nextOnly !== undefined) view.nextOnly = !!p.nextOnly;
+  if (p.genre) view.genre = p.genre;
   prefsLoaded = true;
 }
 
@@ -47,6 +48,7 @@ function matches(item) {
     if (!isAnime) return false;
   } else if (type !== 'all' && item.type !== type) return false;
   if (status !== 'all' && item.status !== status) return false;
+  if (view.genre && !(item.genres || []).includes(view.genre)) return false;
   if (view.tag !== 'all' && !(item.vtags || []).includes(view.tag)) return false;
   if (view.nextOnly && !item.watchNext) return false;
   if (view.era === '__none__' && item.era) return false;
@@ -80,6 +82,8 @@ function sortItems(items) {
 function cardHTML(item, index) {
   const s = getState();
   const ov = effectiveOverall(item, s.metrics, s);
+  const given = givenOverall(item);
+  const customised = !!(item.focusMetrics?.length || item.presetId);
   const status = item.status;
   const tagObjs = (item.vtags || []).map(id => s.vtags.find(v => v.id === id)).filter(Boolean);
   const tagLabels = tagObjs.map(t => t.label);
@@ -113,14 +117,14 @@ function cardHTML(item, index) {
           </span>
         </span>` : '';
   return `
-    <button class="card${isSel ? ' selected' : ''}" data-id="${escapeHTML(item.id)}" style="--index:${index}" aria-label="${escapeHTML([tagLabels.length ? `${item.title} — ${tagLabels.join(', ')}` : item.title, sn ? `${sn.kind}: ${sn.text}` : ''].filter(Boolean).join(' — '))}" title="${escapeHTML(tooltip)}" ${view.tagMode ? `aria-pressed="${isSel}"` : ''}>
+    <button class="card${isSel ? ' selected' : ''}" data-id="${escapeHTML(item.id)}" ${sn?.ep ? `data-focus-ep="${sn.ep.season}:${sn.ep.number}"` : ''} style="--index:${index}" aria-label="${escapeHTML([tagLabels.length ? `${item.title} — ${tagLabels.join(', ')}` : item.title, ov !== null ? `your system ${ov.toFixed(1)}` : '', given !== null ? `your gut ${given}` : '', customised ? 'judged by its own preset/focus' : '', sn ? `${sn.kind}: ${sn.text}` : ''].filter(Boolean).join(' — '))}" title="${escapeHTML(tooltip)}" ${view.tagMode ? `aria-pressed="${isSel}"` : ''}>
       <span class="card-poster">
         ${item.image
           ? `<img src="${escapeHTML(item.image)}" alt="Poster for ${escapeHTML(item.title)}" loading="lazy" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'card-fallback',textContent:${JSON.stringify(item.title)}}))">`
           : `<span class="card-fallback">${escapeHTML(item.title)}</span>`}
         ${item.era && view.group !== 'era' && view.era === 'all' ? `<span class="badge era">${escapeHTML(item.era)}</span>` : ''}
         ${ribbon}
-        ${ov !== null ? `<span class="badge ov">${ov.toFixed(1)}</span>` : ''}
+        ${ov !== null ? `<span class="badge ov" title="${escapeHTML(customised ? 'Your system score — judged by its own preset/focus, see details' : 'Your system score (Measured)')}" >${ov.toFixed(1)}${customised ? '†' : ''}</span>` : ''}
         ${(() => {
           const epBadge = item.type === 'tv' ? episodeProgress(item) : null;
           const epNext = item.type === 'tv' ? nextUnwatched(item) : null;
@@ -131,7 +135,7 @@ function cardHTML(item, index) {
       </span>
       ${s.showTitles !== false ? `<span class="card-name">${escapeHTML(item.title)}</span>` : ''}
       ${s.showMeta !== false ? `<span class="card-sub">${escapeHTML(item.year || '—')} · ${item.type === 'tv' ? 'series' : 'film'}</span>` : ''}
-      ${sn ? `<span class="card-snippet"><span class="card-snippet-kind">${escapeHTML(sn.kind)}</span>${sn.html}</span>` : ''}
+      ${sn ? `<span class="card-snippet"><span class="card-snippet-kind">${escapeHTML(sn.kind)}</span><span class="card-snippet-text">${sn.html}</span></span>` : ''}
     </button>`;
 }
 
@@ -176,34 +180,76 @@ function tagOptions(s, selectedId) {
     .join('');
 }
 
-function tonightItemHTML(it, sub = '', titleText = '') {
-  return `<button type="button" class="upnext-item" data-upnext="${escapeHTML(it.id)}" title="${escapeHTML(titleText || `Open details for ${it.title}`)}">${(it.backdrop || it.image) ? `<img class="${it.backdrop ? 'is-backdrop' : ''}" src="${escapeHTML(it.backdrop || it.image)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}${it.priority != null ? `<span class="upnext-pri">#${escapeHTML(String(it.priority))}</span>` : ''}<span class="upnext-name">${escapeHTML(it.title)}${sub ? ` · ${escapeHTML(sub)}` : ''}</span></button>`;
+function tonightItemHTML(it, sub = '', titleText = '', attrs = '') {
+  return `<button type="button" class="upnext-item" data-upnext="${escapeHTML(it.id)}" ${attrs} title="${escapeHTML(titleText || `Open details for ${it.title}`)}">${(it.backdrop || it.image) ? `<img class="${it.backdrop ? 'is-backdrop' : ''}" src="${escapeHTML(it.backdrop || it.image)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}${it.priority != null ? `<span class="upnext-pri">#${escapeHTML(String(it.priority))}</span>` : ''}<span class="upnext-name">${escapeHTML(it.title)}${sub ? ` · ${escapeHTML(sub)}` : ''}</span></button>`;
 }
 
 function tonightHTML(s) {
   const vis = s.cleanMode !== false ? { ...s, library: (s.library || []).filter(i => !i.hideInClean) } : s;
   const b = tonightBuckets(vis);
-  // One deduped row: bucket priority Continue > Start > One sitting >
-  // Almost scored > Rewatch from memory; bucket label rides in the subtext.
+  // One hero pick with its reason, then a deduped row of the rest.
+  // Bucket priority: Continue > Start > One sitting > Almost scored > Rewatch.
   const seen = new Set();
-  const entries = [];
-  const push = (label, item, sub) => {
-    if (!item || seen.has(item.id) || entries.length >= 12) return;
+  const picks = [];
+  const push = (bucket, item, sub, reason, attrs = '') => {
+    if (!item || seen.has(item.id) || picks.length >= 10) return;
     seen.add(item.id);
-    entries.push(tonightItemHTML(item, `${label} · ${sub}`, `${item.title} — ${label}: ${sub}`));
+    picks.push({ bucket, item, sub, reason, attrs });
   };
-  for (const x of b.continue.slice(0, 4)) push('Continue', x.item, `${episodeCode(x.next)} next${x.next.title ? ` ${x.next.title}` : ''}`);
-  for (const it of b.start.slice(0, 4)) push('Start', it, it.year ? `${it.year} · ${it.type === 'tv' ? 'series' : 'film'}` : (it.type === 'tv' ? 'series' : 'film'));
-  for (const x of b.oneSitting.slice(0, 4)) push('One sitting', x.item, x.episodesLeft ? `${x.episodesLeft} episode${x.episodesLeft === 1 ? '' : 's'} left` : `${x.minutes} min`);
-  for (const x of b.finishSoon.slice(0, 4)) push('Almost scored', x.item, `${x.pending} question${x.pending === 1 ? '' : 's'} left`);
-  for (const it of b.rewatchMemory.slice(0, 4)) push('Rewatch', it, it.memoryEnjoyment != null ? `memory ${it.memoryEnjoyment}` : 'from memory');
-  if (!entries.length) return '';
-  return `<section class="upnext tonight" aria-label="Tonight"><div class="wall-group-head"><h2>Tonight</h2><span class="meta">pick one, watch one</span></div><div class="upnext-row">${entries.join('')}</div></section>`;
+  const leftPhrase = (iso) => {
+    if (!iso) return 'mid-run, undated last tick';
+    const days = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
+    if (!Number.isFinite(days) || days < 0) return 'recently';
+    if (days === 0) return 'today';
+    if (days === 1) return 'yesterday';
+    if (days < 7) return `${days} days ago`;
+    const w = Math.floor(days / 7);
+    return w === 1 ? 'a week ago' : `${w} weeks ago`;
+  };
+  const dateFmt = (ts) => {
+    const d = new Date(ts);
+    return Number.isFinite(d.getTime()) ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+  };
+  for (const x of b.continue.slice(0, 4)) {
+    const rt = +x.item.runtimeMinutes;
+    push('Continue', x.item, `${episodeCode(x.next)} next`,
+      `${episodeCode(x.next)}${x.next.title ? ` ${x.next.title}` : ''}${Number.isFinite(rt) && rt > 0 ? ` · ${rt} min` : ''} — you left it ${leftPhrase(x.lastWatchedAt)}`, 'data-recap="1"');
+  }
+  for (const it of b.start.slice(0, 4)) {
+    const rt = +it.runtimeMinutes;
+    const since = dateFmt(it.addedAt);
+    push('Start', it, it.year ? `${it.year} · ${it.type === 'tv' ? 'series' : 'film'}` : (it.type === 'tv' ? 'series' : 'film'),
+      `${since ? `In your backlog since ${since}` : 'In your backlog'}${Number.isFinite(rt) && rt > 0 ? ` · ${rt} min` : ''}`);
+  }
+  for (const x of b.oneSitting.slice(0, 4)) {
+    push('One sitting', x.item, x.episodesLeft ? `${x.episodesLeft} episode${x.episodesLeft === 1 ? '' : 's'} left` : `${x.minutes} min`,
+      x.episodesLeft ? `${x.episodesLeft} episode${x.episodesLeft === 1 ? '' : 's'} between you and done` : `${x.minutes} min — fits one sitting`);
+  }
+  for (const x of b.finishSoon.slice(0, 4)) push('Almost scored', x.item, `${x.pending} question${x.pending === 1 ? '' : 's'} left`, `${x.pending} scoring question${x.pending === 1 ? '' : 's'} left — a five-minute finish`);
+  for (const it of b.rewatchMemory.slice(0, 4)) push('Rewatch', it, it.memoryEnjoyment != null ? `memory ${it.memoryEnjoyment}` : 'from memory', it.memoryEnjoyment != null ? `You remember it at ${it.memoryEnjoyment} — rewatch to rate it properly` : 'From memory only — rewatch to rate it properly');
+  if (!picks.length) return '';
+  const hero = picks[0];
+  const heroImg = hero.item.backdrop || hero.item.image;
+  const heroHTML = `<article class="tonight-hero">
+    ${heroImg ? `<img class="tonight-hero-img" src="${escapeHTML(heroImg)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}
+    <div class="tonight-hero-body">
+      <span class="tonight-label">Tonight's pick — ${escapeHTML(hero.bucket)}</span>
+      <h3 class="tonight-hero-title">${escapeHTML(hero.item.title)}</h3>
+      <p class="tonight-hero-reason">${escapeHTML(hero.reason)}</p>
+      <button type="button" class="btn btn-primary" data-upnext="${escapeHTML(hero.item.id)}" ${hero.attrs}>Open it →</button>
+    </div>
+  </article>`;
+  const rowHTML = picks.slice(1).map(pk => tonightItemHTML(pk.item, `${pk.bucket} · ${pk.sub}`, `${pk.item.title} — ${pk.bucket}: ${pk.sub}`, pk.attrs)).join('');
+  return `<section class="upnext tonight" aria-label="Tonight"><div class="wall-group-head"><h2>Tonight</h2><span class="meta">pick one, watch one</span></div>${heroHTML}${rowHTML ? `<div class="upnext-row">${rowHTML}</div>` : ''}</section>`;
 }
 
 export function renderWall() {
   const s = getState();
   initWallPrefs(s);
+  try {
+    const h = JSON.parse(sessionStorage.getItem('tierlist.wallHandoff') || 'null');
+    if (h) { if (h.genre) view.genre = h.genre; if (h.status) view.status = h.status; sessionStorage.removeItem('tierlist.wallHandoff'); }
+  } catch { /* private mode */ }
   if (s.posterDensity && ['s', 'm', 'l'].includes(s.posterDensity)) view.density = s.posterDensity;
   const items = s.library;
   const scored = items.filter(i => effectiveOverall(i, s.metrics, s) !== null).length;
@@ -232,6 +278,7 @@ export function renderWall() {
       ${TYPE_FILTERS.map(t => `<button class="chip" data-type="${t.v}" aria-pressed="${view.type === t.v}">${t.label}</button>`).join('')}
       <span class="controls">
         <button class="chip" id="cleanModeBtn" type="button" aria-pressed="${s.cleanMode !== false}" title="Clean view: hide flagged titles on the wall">Clean</button>
+        ${view.genre ? `<button class="chip genre-chip" type="button" data-clear-genre aria-pressed="true" title="Clear genre filter">Genre: ${escapeHTML(view.genre)} ×</button>` : ''}
         <button class="chip" id="nextOnlyBtn" type="button" aria-pressed="${view.nextOnly}">Watch next</button>
         <button class="chip" id="titlesToggle" type="button" aria-pressed="${s.showTitles !== false}" title="Show title text under posters">Titles</button>
         <button class="chip" id="metaToggle" type="button" aria-pressed="${s.showMeta !== false}" title="Show year · type under posters">Info</button>
@@ -437,6 +484,9 @@ export function bindWall(root, { onOpen }) {
       root.querySelector(`.card[data-id="${CSS.escape(id)}"]`)?.focus();
       return;
     }
+    if (card.dataset.focusEp) {
+      try { sessionStorage.setItem('tierlist.focusEpisode', JSON.stringify({ id: card.dataset.id, ep: card.dataset.focusEp })); } catch { /* private mode */ }
+    }
     onOpen(card.dataset.id);
   }));
 
@@ -447,7 +497,11 @@ export function bindWall(root, { onOpen }) {
   };
   root.addEventListener('keydown', root._quickKey);
 
-  root.querySelectorAll('[data-upnext]').forEach(b => b.addEventListener('click', () => onOpen(b.dataset.upnext)));
+  root.querySelectorAll('[data-upnext]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.recap) { try { sessionStorage.setItem('tierlist.openRecap', b.dataset.upnext); } catch { /* private mode */ } }
+    onOpen(b.dataset.upnext);
+  }));
+  root.querySelector('[data-clear-genre]')?.addEventListener('click', () => { view.genre = ''; persistWallPrefs(); refresh(); });
 
   // Spatial keyboard navigation across the poster grid.
   if (root._kbd) document.removeEventListener('keydown', root._kbd);

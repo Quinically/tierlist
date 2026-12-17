@@ -1,7 +1,7 @@
 // detail.js — the modal. Three columns: the poster, your scores, your words. Autosaves.
 import { getState, saveSoon } from './store.js';
 import {
-  itemOverall, pillarBreakdown, applyScoreInput, pillarShares, effectiveOverall, givenOverall, formatGiven, parseRatingNumber, PILLAR_PRESETS, effWeight,
+  itemOverall, pillarBreakdown, applyScoreInput, pillarShares, effectiveOverall, effectiveShares, focusCap, givenOverall, formatGiven, parseRatingNumber, PILLAR_PRESETS, effWeight,
 } from './scoring.js';
 import { escapeHTML, STATUSES } from './util.js';
 import { uid, defaultEpisodeBands } from './migrate.js';
@@ -219,6 +219,11 @@ function detailHTML(item, s) {
   const heroBg = item.backdrop || item.image || '';
   const ov = effectiveOverall(item, s.metrics, s);
   const pillars = pillarBreakdown(item, s.metrics);
+  const focusCapVal = focusCap(item, s.metrics);
+  const baseOv = itemOverall(item, s.metrics, effectiveShares(item, s));
+  const focusNames = (item.focusMetrics || []).map(id => s.metrics.find(m => m.id === id)?.name).filter(Boolean);
+  const capLine = focusCapVal !== null && baseOv !== null && focusCapVal < baseOv ? `Capped at ${focusCapVal} — ${focusNames.join(', ')} here` : '';
+  const presetLine = item.presetId && PILLAR_PRESETS[item.presetId] ? `Judged by ${PILLAR_PRESETS[item.presetId].label} for this title` : '';
   const metrics = s.metrics;
   const ejId = metrics.find(m => (m.name || '').toLowerCase() === 'enjoyment')?.id;
   const imId = metrics.find(m => (m.name || '').toLowerCase() === 'impact')?.id;
@@ -264,6 +269,7 @@ function detailHTML(item, s) {
         <div class="detail-links">${externalLinks(item).map(l => `<a class="detail-link" href="${escapeHTML(l.href)}" target="_blank" rel="noopener">${escapeHTML(l.label)} ↗</a>`).join('')}</div>
       </div>
       <div class="detail-head-score">
+        <div class="ov-label">Your system</div>
         <div class="overall-num ${ov === null ? 'empty' : ''}" id="ovNum">${ov === null ? (item.foggy || item.forgot ? 'memory lane' : 'unscored') : ov.toFixed(1)}</div>
         <div class="overall-meter" aria-hidden="true"><span class="overall-meter-fill" id="ovMeterFill" style="width:${ov === null ? 0 : ov * 10}%"></span></div>
         <div class="pillars">
@@ -271,6 +277,8 @@ function detailHTML(item, s) {
           <div class="pillar"><b id="pillCraft">${pillars.craft ?? '—'}</b>craft</div>
           <div class="pillar"><b id="pillMean">${pillars.meaning ?? '—'}</b>meaning</div>
         </div>
+        ${capLine ? `<div class="focus-capline">${escapeHTML(capLine)}</div>` : ''}
+        ${presetLine ? `<div class="focus-capline">${escapeHTML(presetLine)}</div>` : ''}
         ${item.foggy || item.forgot
           ? '<div class="given-row"><span class="given-label">Given</span><span class="you-meta">— memory lane</span></div>'
           : `<div class="given-row"><label class="given-label" for="givenInput">Given</label><input id="givenInput" class="given-input" type="text" inputmode="decimal" autocomplete="off" value="${givenOverall(item) === null ? '' : givenOverall(item)}" placeholder="your gut 0–10" aria-label="Your given overall score, out of 10"></div>`}
@@ -330,6 +338,16 @@ function detailHTML(item, s) {
             </select>
           </div>
         </div>
+        <div class="field-row quit-row">
+          <div class="field">
+            <label>Quit this title</label>
+            <button type="button" class="btn btn-soft btn-sm" id="quitToggle">Quit &amp; record why…</button>
+          </div>
+        </div>
+        <div class="quit-form" id="quitForm" hidden>
+          <input id="quitReason" type="text" placeholder="Dropped after S01E03 — pacing broke it" autocomplete="off" aria-label="Why are you quitting this title?" />
+          <button type="button" class="btn btn-soft btn-sm" id="quitSave">Record quit</button>
+        </div>
         <div class="field-row">
           <div class="field">
             <label for="fCategory">Category</label>
@@ -348,6 +366,7 @@ function detailHTML(item, s) {
           <div class="field">
             <label for="fFinished">Finished</label>
             <input id="fFinished" type="text" value="${escapeHTML(item.watchFinished || '')}" placeholder="…" autocomplete="off" />
+            <button class="btn-link" type="button" id="finishTodayBtn">Finished today</button>
           </div>
         </div>
 
@@ -538,10 +557,11 @@ function bindEpisodes(band, item, s, save) {
       const text = recap ? recapText(recap) : '';
       const sig = `${item.id}|${text}`;
       if (recapEl._sig !== sig) {
-        const wasOpen = recapEl.querySelector('details')?.open;
+        let wantOpen = recapEl.querySelector('details')?.open;
+        try { if (sessionStorage.getItem('tierlist.openRecap') === item.id) wantOpen = true; } catch { /* private mode */ }
         recapEl.innerHTML = recap ? `<details class="ep-recap"><summary>Catch-up recap</summary><pre>${escapeHTML(text)}</pre></details>` : '';
         const det = recapEl.querySelector('details');
-        if (det && wasOpen) det.open = true;
+        if (det && wantOpen) det.open = true;
         recapEl._sig = sig;
       }
     }
@@ -794,6 +814,28 @@ function bindEpisodes(band, item, s, save) {
     renderList();
   });
   renderList();
+
+  // Marginalia landing: arrive from a wall search hit on this episode —
+  // switch to its season, expand its note, flash the row, scroll to it.
+  try {
+    const rawFocus = sessionStorage.getItem('tierlist.focusEpisode');
+    if (rawFocus) {
+      sessionStorage.removeItem('tierlist.focusEpisode');
+      const f = JSON.parse(rawFocus);
+      if (f.id === item.id && f.ep) {
+        const [sn, nn] = String(f.ep).split(':').map(Number);
+        const ep = episodeList(item).find(e => +e.season === sn && +e.number === nn);
+        if (ep) {
+          state.season = epDisplaySeason(ep);
+          renderList();
+          const row = listEl.querySelector(`[data-epkey="${CSS.escape(`${sn}:${nn}`)}"]`);
+          const det = row?.querySelector('details.ep-notewrap');
+          if (det) det.open = true;
+          if (row) { row.classList.add('ep-flash'); row.scrollIntoView({ block: 'center' }); }
+        }
+      }
+    }
+  } catch { /* private mode / stale handoff */ }
 
   // Completed-but-unticked shows backfill from an already-complete guide
   // without any network (guarded inside backfillCompletedWatched).
@@ -1084,6 +1126,32 @@ function bindDetail(drawer, item, s, onChange) {
   bindField('#fProgress', el => { item.progress = el.value.trim(); });
   bindField('#fStarted', el => { item.watchStarted = el.value.trim(); });
   bindField('#fFinished', el => { item.watchFinished = el.value.trim(); });
+  drawer.querySelector('#finishTodayBtn')?.addEventListener('click', () => {
+    item.watchFinished = new Date().toISOString().slice(0, 10);
+    const inp = drawer.querySelector('#fFinished');
+    if (inp) inp.value = item.watchFinished;
+    save();
+  });
+  // Quit & record: the drop decision as a verdict — exits Continue/Start
+  // (status dropped), stays searchable via progress, never nags again.
+  drawer.querySelector('#quitToggle')?.addEventListener('click', () => {
+    const form = drawer.querySelector('#quitForm');
+    if (!form) return;
+    form.hidden = !form.hidden;
+    if (!form.hidden) drawer.querySelector('#quitReason')?.focus();
+  });
+  drawer.querySelector('#quitSave')?.addEventListener('click', () => {
+    const reason = (drawer.querySelector('#quitReason')?.value || '').trim();
+    const nx = nextUnwatched(item);
+    const code = nx ? episodeCode(nx) : '';
+    item.status = 'dropped';
+    item.progress = reason ? (code ? `Dropped after ${code} — ${reason}` : `Dropped — ${reason}`) : (code ? `Dropped after ${code}` : 'Dropped');
+    const stSel = drawer.querySelector('#fStatus');
+    if (stSel) stSel.value = 'dropped';
+    const progInp = drawer.querySelector('#fProgress');
+    if (progInp) progInp.value = item.progress;
+    save();
+  });
   bindField('#fMemory', el => {
     const v = parseFloat(el.value);
     item.memoryEnjoyment = Number.isFinite(v) ? Math.round(Math.max(0, Math.min(10, v)) * 10) / 10 : null;

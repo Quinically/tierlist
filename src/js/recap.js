@@ -45,6 +45,7 @@ export function recapText(recap) {
   if (!recap) return '';
   const { item, progress, next, lastWatched, topRated, bottomRated } = recap;
   const lines = [`Catch-up: ${item.title}`];
+  lines.push(next ? `Up next: ${episodeCode(next)}${next.title ? ` ${next.title}` : ''}.` : 'No unwatched regular episode is known — you are caught up as far as the guide knows.');
   lines.push(`Progress: ${progress.watched}/${progress.known} regular episodes watched${progress.pct !== null ? ` (${progress.pct}%)` : ''}.`);
   if (lastWatched.length) {
     lines.push('Recently watched:');
@@ -52,6 +53,5 @@ export function recapText(recap) {
   }
   if (topRated.length) lines.push(`Your highest-rated: ${topRated.map(e => `${e.code}${e.rating !== null ? ` (${e.rating})` : ''}`).join(', ')}.`);
   if (bottomRated.length) lines.push(`Your lowest-rated: ${bottomRated.map(e => `${e.code}${e.rating !== null ? ` (${e.rating})` : ''}`).join(', ')}.`);
-  lines.push(next ? `Up next: ${episodeCode(next)}${next.title ? ` ${next.title}` : ''}.` : 'No unwatched regular episode is known — you are caught up as far as the guide knows.');
   return lines.join('\n');
 }

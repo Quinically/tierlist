@@ -1,4 +1,5 @@
 // util.js — tiny shared helpers.
+import { episodeCode } from './episodes.js';
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
@@ -8,7 +9,9 @@ export function escapeHTML(s) {
 
 export function debounce(fn, ms) {
   let t;
-  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+  const debounced = (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+  debounced.cancel = () => clearTimeout(t);
+  return debounced;
 }
 
 export function normTitle(s = '') {
@@ -21,7 +24,7 @@ export function normTitle(s = '') {
 export function searchHaystack(item) {
   const epText = Object.values(item.episodes || {})
     .map(e => `${e?.title || ''} ${e?.note || ''}`).join(' ');
-  return `${item.title || ''} ${item.year || ''} ${(item.genres || []).join(' ')} ${(item.altTitles || []).join(' ')} ${item.note || ''} ${item.review || ''} ${epText}`;
+  return `${item.title || ''} ${item.year || ''} ${(item.genres || []).join(' ')} ${(item.altTitles || []).join(' ')} ${item.note || ''} ${item.review || ''} ${item.progress || ''} ${epText}`;
 }
 
 const escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -31,48 +34,59 @@ const escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // snippet that isn't the matched phrase is worse than none, so single-word
 // fallbacks never produce one. Highlighting is built from raw segments and
 // escaped per segment — regexing escaped text corrupts entities (&amp;).
-// Returns { kind, text, html } (html safe to insert) or null when the query
-// only matched title/meta fields.
+// Returns { kind, text, html, ep } or null when the query only matched
+// title/meta fields. text is the plain slice (for aria-labels).
 export function searchSnippet(item, query) {
   const rawQ = String(query || '').trim();
   const normQ = normTitle(rawQ);
   if (normQ.length < 2) return null;
-  const epCode = (e) => `S${String(e.season ?? '').padStart(2, '0')}\u00b7E${String(e.number ?? '').padStart(2, '0')}`;
-  function* sources() {
-    if (item.note) yield { text: String(item.note), kind: 'one-liner' };
-    if (item.review) yield { text: String(item.review), kind: 'review' };
-    const eps = Object.values(item.episodes || {}).filter(e => e && typeof e === 'object')
+  let cached = null;
+  const sources = () => {
+    if (cached) return cached;
+    cached = [];
+    if (item.note) cached.push({ text: String(item.note), kind: 'one-liner' });
+    if (item.review) cached.push({ text: String(item.review), kind: 'review' });
+    if (item.progress) cached.push({ text: String(item.progress), kind: 'progress note' });
+    const entries = Object.entries(item.episodes || {})
+      .map(([key, e]) => {
+        const m = /^(\d+):(\d+)$/.exec(key);
+        return { ...e, season: e.season ?? (m ? +m[1] : 0), number: e.number ?? (m ? +m[2] : 0), _key: key };
+      })
+      .filter(e => e && typeof e === 'object')
       .sort((a, b) => ((+a.season || 0) - (+b.season || 0)) || ((+a.number || 0) - (+b.number || 0)));
-    for (const e of eps) {
-      if (e.title) yield { text: String(e.title), kind: `${epCode(e)} title` };
-      if (e.note) yield { text: String(e.note), kind: `${epCode(e)} note` };
+    for (const e of entries) {
+      const epRef = { season: e.season, number: e.number };
+      if (e.note) cached.push({ text: String(e.note), kind: `${episodeCode(e)} note`, ep: epRef });
+      if (e.title) cached.push({ text: String(e.title), kind: `${episodeCode(e)} title`, ep: epRef });
     }
-  }
-  const phraseRe = new RegExp(normQ.split(' ').map(escapeRegExp).join('[^a-z0-9]+'), 'i');
+    return cached;
+  };
+  const phraseRe = new RegExp(normQ.split(' ').map(escapeRegExp).join('[^a-z0-9]{1,16}'), 'i');
+  const rawRe = new RegExp(escapeRegExp(rawQ), 'i');
   const build = (src, idx, termLen) => {
     let start = Math.max(0, idx - 25);
     if (start > 0) {
       const sp = src.text.indexOf(' ', start);
-      if (sp > start && sp < idx) start = sp + 1;
+      if (sp >= start && sp < idx) start = sp + 1;
     }
     let end = Math.min(src.text.length, idx + termLen + 45);
     if (end < src.text.length) {
       const sp = src.text.lastIndexOf(' ', end);
-      if (sp > idx + termLen) end = sp;
+      if (sp >= idx + termLen) end = sp;
     }
     const before = src.text.slice(start, idx);
     const match = src.text.slice(idx, idx + termLen);
     const after = src.text.slice(idx + termLen, end);
-    const plain = `${start > 0 ? '\u2026' : ''}${before}${match}${after}${end < src.text.length ? '\u2026' : ''}`;
     return {
       kind: src.kind,
-      text: plain,
+      ep: src.ep || null,
+      text: `${before}${match}${after}`.trim(),
       html: `${start > 0 ? '\u2026' : ''}${escapeHTML(before)}<mark>${escapeHTML(match)}</mark>${escapeHTML(after)}${end < src.text.length ? '\u2026' : ''}`,
     };
   };
   for (const src of sources()) {
-    const idx = src.text.toLowerCase().indexOf(rawQ.toLowerCase());
-    if (idx >= 0) return build(src, idx, rawQ.length);
+    const m = rawRe.exec(src.text);
+    if (m) return build(src, m.index, m[0].length);
   }
   for (const src of sources()) {
     const m = phraseRe.exec(src.text);

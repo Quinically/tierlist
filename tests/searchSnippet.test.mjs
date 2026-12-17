@@ -25,7 +25,7 @@ test('snippet finds one-liner first and highlights the term', () => {
 
 test('snippet falls through to episode notes with their kind', () => {
   const sn = searchSnippet(item, 'ferry lantern');
-  assert.equal(sn.kind, 'S01·E02 note');
+  assert.equal(sn.kind, 'S01E02 note');
   assert.match(sn.html, /<mark>ferry lantern<\/mark>/i);
 });
 

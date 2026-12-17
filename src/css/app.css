@@ -701,6 +701,8 @@ body.lock-scroll { overflow: hidden; }
 .genre-rows { display: flex; flex-direction: column; gap: 7px; margin-top: 4px; }
 .genre-row { display: grid; grid-template-columns: 150px 1fr 168px; align-items: center; gap: 12px; }
 .genre-name { font-size: 13px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.genre-row { background: none; border: none; font: inherit; color: inherit; text-align: left; width: 100%; padding: 2px 0; cursor: pointer; }
+button.genre-row:hover .genre-name, button.genre-row:focus-visible .genre-name { color: var(--accent); }
 .genre-meta { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-mute); text-align: right; font-variant-numeric: tabular-nums; }
 .taste-headline { font-size: 15px; color: var(--ink-soft); margin: 4px 0 14px; }
 .taste-headline strong { font-family: var(--font-display); font-size: 21px; color: var(--ink); font-weight: 650; }
@@ -743,11 +745,25 @@ body.lock-scroll { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .seance-art { transition: none; } }
 
 /* wall search snippet (your own words, highlighted) */
-.card-snippet { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px; line-height: 1.45; color: var(--ink-mute); margin-top: 4px; text-align: left; }
+.card-snippet { display: block; font-size: 11px; line-height: 1.45; color: var(--ink-mute); margin-top: 4px; text-align: left; }
+.card-snippet-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .card-snippet-kind { display: block; font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin-bottom: 1px; }
 .card-snippet mark { background: color-mix(in srgb, var(--accent) 38%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
 
 /* given score + focus & preset (detail) */
+.ov-label { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-mute); text-align: right; margin-bottom: -4px; }
+.focus-capline { font-family: var(--font-mono); font-size: 10.5px; color: var(--accent); text-align: right; margin-top: 7px; }
+.quit-form { display: flex; gap: 8px; align-items: center; margin: 2px 0 12px; }
+.quit-form[hidden] { display: none; }
+.quit-form input { flex: 1; min-width: 0; }
+.ep-flash { animation: ep-flash 1.8s var(--ease); border-radius: 8px; }
+@keyframes ep-flash { 0%, 45% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .ep-flash { animation: none; outline: 2px solid var(--accent); } }
+.tonight-hero { display: flex; gap: 16px; align-items: center; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
+.tonight-hero-img { width: 200px; height: 112px; object-fit: cover; border-radius: 10px; flex: none; background: var(--surface-3); }
+.tonight-hero-title { font-family: var(--font-display); font-size: 26px; margin: 4px 0 4px; }
+.tonight-hero-reason { color: var(--ink-soft); font-size: 13.5px; margin: 0 0 10px; }
+@media (max-width: 640px) { .tonight-hero { flex-direction: column; align-items: stretch; } .tonight-hero-img { width: 100%; height: 140px; } }
 .given-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; justify-content: flex-end; }
 .given-label { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-mute); }
 .given-input { width: 86px; background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 8px; color: var(--ink); font-family: var(--font-mono); font-size: 13px; padding: 6px 8px; text-align: right; }
@@ -756,6 +772,7 @@ body.lock-scroll { overflow: hidden; }
 .focus-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .docket-scores { font-size: 13.5px; margin: 10px 0 0; }
 .docket-scores strong { font-family: var(--font-display); font-size: 19px; }
+.docket-verdict { padding: 10px 18px; font-weight: 600; }
 
 /* settings export scope */
 .export-opts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 14px; }
