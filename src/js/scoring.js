@@ -140,7 +140,7 @@ export function conflictedCount(item) {
 export function parseRatingNumber(str = '') {
   const s = String(str || '').trim();
   if (!s) return null;
-  if (/beyond/i.test(s)) return 10;
+  if (/^beyond(\s+perfect|\s+10|\+)?$/i.test(s)) return 10;
   if (/shit/i.test(s)) return 2;
   const m = s.match(/(\d+(?:\.\d+)?)\s*\/\s*10/);
   if (m) return Math.max(0, Math.min(10, parseFloat(m[1])));
@@ -188,6 +188,14 @@ export function effectiveOverall(item, metrics, state) {
   if (base === null) return null;
   const cap = focusCap(item, metrics);
   return cap === null ? base : Math.round(Math.min(base, cap) * 10) / 10;
+}
+
+// Which pillar a metric feeds: exact names only, like the Overall math.
+export function pillarOfMetric(metric) {
+  const n = (metric?.name || '').toLowerCase();
+  if (n === 'enjoyment') return 'love';
+  if (n === 'impact') return 'meaning';
+  return 'craft';
 }
 
 export function ratingGap(item, metrics, shares) {

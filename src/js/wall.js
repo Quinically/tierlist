@@ -1,6 +1,6 @@
 // wall.js — the poster wall. Posters first, your numbers on top.
 import { getState, saveSoon } from './store.js';
-import { itemOverall, pillarShares, effectiveOverall, givenOverall } from './scoring.js';
+import { itemOverall, pillarShares, effectiveOverall, effectiveShares, focusCap, givenOverall } from './scoring.js';
 import { escapeHTML, normTitle, statusLabel, setViewRefresh, searchHaystack, searchSnippet, STATUSES } from './util.js';
 import { nextUnwatched, episodeProgress, episodeCode } from './episodes.js';
 import { tonightBuckets } from './tonight.js';
@@ -22,7 +22,7 @@ export function resetWallPrefs() { prefsLoaded = false; }
 export function persistWallPrefs() {
   try {
     const st = getState();
-    st.wallPrefs = { sort: view.sort, group: view.group, type: view.type, status: view.status, era: view.era, tag: view.tag, genre: view.genre, nextOnly: view.nextOnly };
+    st.wallPrefs = { sort: view.sort, group: view.group, type: view.type, status: view.status, era: view.era, tag: view.tag, nextOnly: view.nextOnly }; // genre is session-only handoff state, never persisted
     saveSoon();
   } catch { /* welcome screen */ }
 }
@@ -36,7 +36,6 @@ export function initWallPrefs(s) {
   if (p.era) view.era = p.era;
   if (p.tag) view.tag = p.tag;
   if (p.nextOnly !== undefined) view.nextOnly = !!p.nextOnly;
-  if (p.genre) view.genre = p.genre;
   prefsLoaded = true;
 }
 
@@ -83,7 +82,16 @@ function cardHTML(item, index) {
   const s = getState();
   const ov = effectiveOverall(item, s.metrics, s);
   const given = givenOverall(item);
-  const customised = !!(item.focusMetrics?.length || item.presetId);
+  const customised = (() => {
+    const baseOv = itemOverall(item, s.metrics, pillarShares(s));
+    const capNow = focusCap(item, s.metrics);
+    if (capNow !== null && baseOv !== null && capNow < baseOv) return true;
+    if (item.presetId) {
+      const a = effectiveShares(item, s), b = pillarShares(s);
+      return a.love !== b.love || a.craft !== b.craft || a.meaning !== b.meaning;
+    }
+    return false;
+  })();
   const status = item.status;
   const tagObjs = (item.vtags || []).map(id => s.vtags.find(v => v.id === id)).filter(Boolean);
   const tagLabels = tagObjs.map(t => t.label);
@@ -185,6 +193,7 @@ function tonightItemHTML(it, sub = '', titleText = '', attrs = '') {
 }
 
 function tonightHTML(s) {
+  if (view.genre || view.status !== 'all') return ''; // a filtered wall shows no global pick
   const vis = s.cleanMode !== false ? { ...s, library: (s.library || []).filter(i => !i.hideInClean) } : s;
   const b = tonightBuckets(vis);
   // One hero pick with its reason, then a deduped row of the rest.
@@ -197,9 +206,10 @@ function tonightHTML(s) {
     picks.push({ bucket, item, sub, reason, attrs, meta });
   };
   const leftPhrase = (iso) => {
-    if (!iso) return 'mid-run, undated last tick';
-    const days = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
-    if (!Number.isFinite(days) || days < 0) return 'recently';
+    const t = Date.parse(iso || '');
+    if (!iso || !Number.isFinite(t)) return 'mid-run, undated last tick';
+    const days = Math.floor((Date.now() - t) / 86400000);
+    if (days < 0) return 'recently';
     if (days === 0) return 'today';
     if (days === 1) return 'yesterday';
     if (days < 7) return `${days} days ago`;
@@ -207,8 +217,9 @@ function tonightHTML(s) {
     return w === 1 ? 'a week ago' : `${w} weeks ago`;
   };
   const dateFmt = (ts) => {
+    if (ts === null || ts === undefined || ts === '') return '';
     const d = new Date(ts);
-    return Number.isFinite(d.getTime()) ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+    return Number.isFinite(d.getTime()) && d.getFullYear() >= 2000 ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
   };
   for (const x of b.continue.slice(0, 4)) {
     const rt = +x.item.runtimeMinutes;
@@ -219,7 +230,7 @@ function tonightHTML(s) {
     const rt = +it.runtimeMinutes;
     const since = dateFmt(it.addedAt);
     push('Start', it, it.year ? `${it.year} · ${it.type === 'tv' ? 'series' : 'film'}` : (it.type === 'tv' ? 'series' : 'film'),
-      `${since ? `In your backlog since ${since}` : 'In your backlog'}${Number.isFinite(rt) && rt > 0 ? ` · ${rt} min` : ''}`);
+      `${since ? `In your backlog since ${since}` : 'In your backlog'}${Number.isFinite(rt) && rt > 0 ? (it.type === 'tv' ? ` · ${rt} min/episode` : ` · ${rt} min`) : ''}`);
   }
   for (const x of b.oneSitting.slice(0, 4)) {
     push('One sitting', x.item, x.episodesLeft ? `${x.episodesLeft} episode${x.episodesLeft === 1 ? '' : 's'} left` : `${x.minutes} min`,
@@ -263,7 +274,7 @@ export function renderWall() {
   try {
     const h = JSON.parse(sessionStorage.getItem('tierlist.wallHandoff') || 'null');
     if (h) { if (h.genre) view.genre = h.genre; if (h.status) view.status = h.status; sessionStorage.removeItem('tierlist.wallHandoff'); }
-  } catch { /* private mode */ }
+  } catch { try { sessionStorage.removeItem('tierlist.wallHandoff'); } catch { /* private mode */ } }
   if (s.posterDensity && ['s', 'm', 'l'].includes(s.posterDensity)) view.density = s.posterDensity;
   const items = s.library;
   const scored = items.filter(i => effectiveOverall(i, s.metrics, s) !== null).length;
@@ -418,7 +429,7 @@ export function bindWall(root, { onOpen }) {
   }
   root.querySelector('[data-empty-add]')?.addEventListener('click', () => document.getElementById('addTitleBtn')?.click());
   root.querySelectorAll('[data-clear-filters]').forEach(b => b.addEventListener('click', () => {
-    view.type = 'all'; view.status = 'all'; view.query = ''; view.tag = 'all'; view.era = 'all'; view.group = 'none';
+    view.type = 'all'; view.status = 'all'; view.query = ''; view.tag = 'all'; view.era = 'all'; view.genre = ''; view.group = 'none';
     const s = document.getElementById('searchInput'); if (s) s.value = '';
     refresh();
   }));
@@ -515,7 +526,7 @@ export function bindWall(root, { onOpen }) {
     if (b.dataset.recap) { try { sessionStorage.setItem('tierlist.openRecap', b.dataset.upnext); } catch { /* private mode */ } }
     onOpen(b.dataset.upnext);
   }));
-  root.querySelector('[data-clear-genre]')?.addEventListener('click', () => { view.genre = ''; persistWallPrefs(); refresh(); });
+  root.querySelector('[data-clear-genre]')?.addEventListener('click', () => { view.genre = ''; view.status = 'all'; persistWallPrefs(); refresh(); });
 
   // Spatial keyboard navigation across the poster grid.
   if (root._kbd) document.removeEventListener('keydown', root._kbd);

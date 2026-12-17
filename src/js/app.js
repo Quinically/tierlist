@@ -229,7 +229,7 @@ bindAddTitle({
 });
 document.getElementById('addTitleBtn').addEventListener('click', openAddTitle);
 
-window.addEventListener('hashchange', renderMain);
+window.addEventListener('hashchange', () => { applySearch.cancel(); renderMain(); });
 
 document.getElementById('scrim').addEventListener('click', closeDetail);
 document.getElementById('offlineReload').addEventListener('click', () => location.reload());

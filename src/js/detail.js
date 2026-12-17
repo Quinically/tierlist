@@ -215,15 +215,27 @@ const CATEGORIES = [
   ['live-action tv', 'Live-action series'], ['live-action movie', 'Live-action film'],
 ];
 
+function capLinesFor(item, s) {
+  const cap = focusCap(item, s.metrics);
+  const base = itemOverall(item, s.metrics, effectiveShares(item, s));
+  let capLine = '';
+  if (cap !== null && base !== null && cap < base) {
+    const vals = (item.focusMetrics || [])
+      .map(id => ({ name: s.metrics.find(m => m.id === id)?.name || '', v: typeof item.scores?.[id] === 'number' ? item.scores[id] : null }))
+      .filter(x => x.v !== null);
+    const minV = vals.length ? Math.min(...vals.map(x => x.v)) : null;
+    const names = vals.filter(x => x.v === minV).map(x => x.name).filter(Boolean);
+    capLine = names.length ? `Capped at ${cap} — ${names.join(', ')} here` : `Capped at ${cap} — focus metric here`;
+  }
+  const presetLine = item.presetId && PILLAR_PRESETS[item.presetId] ? `Judged by ${PILLAR_PRESETS[item.presetId].label} for this title` : '';
+  return { capLine, presetLine };
+}
+
 function detailHTML(item, s) {
   const heroBg = item.backdrop || item.image || '';
   const ov = effectiveOverall(item, s.metrics, s);
   const pillars = pillarBreakdown(item, s.metrics);
-  const focusCapVal = focusCap(item, s.metrics);
-  const baseOv = itemOverall(item, s.metrics, effectiveShares(item, s));
-  const focusNames = (item.focusMetrics || []).map(id => s.metrics.find(m => m.id === id)?.name).filter(Boolean);
-  const capLine = focusCapVal !== null && baseOv !== null && focusCapVal < baseOv ? `Capped at ${focusCapVal} — ${focusNames.join(', ')} here` : '';
-  const presetLine = item.presetId && PILLAR_PRESETS[item.presetId] ? `Judged by ${PILLAR_PRESETS[item.presetId].label} for this title` : '';
+  const { capLine, presetLine } = capLinesFor(item, s);
   const metrics = s.metrics;
   const ejId = metrics.find(m => (m.name || '').toLowerCase() === 'enjoyment')?.id;
   const imId = metrics.find(m => (m.name || '').toLowerCase() === 'impact')?.id;
@@ -277,8 +289,8 @@ function detailHTML(item, s) {
           <div class="pillar"><b id="pillCraft">${pillars.craft ?? '—'}</b>craft</div>
           <div class="pillar"><b id="pillMean">${pillars.meaning ?? '—'}</b>meaning</div>
         </div>
-        ${capLine ? `<div class="focus-capline">${escapeHTML(capLine)}</div>` : ''}
-        ${presetLine ? `<div class="focus-capline">${escapeHTML(presetLine)}</div>` : ''}
+        <div class="focus-capline" id="capLine">${escapeHTML(capLine)}</div>
+        <div class="focus-capline" id="presetLine">${escapeHTML(presetLine)}</div>
         ${item.foggy || item.forgot
           ? '<div class="given-row"><span class="given-label">Given</span><span class="you-meta">— memory lane</span></div>'
           : `<div class="given-row"><label class="given-label" for="givenInput">Given</label><input id="givenInput" class="given-input" type="text" inputmode="decimal" autocomplete="off" value="${givenOverall(item) === null ? '' : givenOverall(item)}" placeholder="your gut 0–10" aria-label="Your given overall score, out of 10"></div>`}
@@ -304,9 +316,9 @@ function detailHTML(item, s) {
               </div>`;
           }).join('')}
         </div>
-        <p class="overall-cap" style="margin-top:12px;max-width:none">Blanks never count, <strong>c</strong> = conflicted. Weights live in Settings → Metrics &amp; weights. <strong>Measured</strong> (above) is computed; <strong>Given</strong> is your own gut overall — they’re allowed to disagree.</p>
+        <p class="overall-cap" style="margin-top:12px;max-width:none">Blanks never count, <strong>c</strong> = conflicted. Weights live in Settings → Metrics &amp; weights. <strong>Your system score</strong> (above) is computed; <strong>Given</strong> is your own gut overall — they’re allowed to disagree.</p>
         <h3 style="margin-top:20px">Focus &amp; preset</h3>
-        <p class="you-meta export-note">Focus metrics define this title: Measured is capped at the lowest focus score + 2, so a defining metric at 4 can’t hide behind perfect everything-else scores. The preset picks this title’s pillar shares instead of the global one.</p>
+        <p class="you-meta export-note">Focus metrics define this title: your system score is capped at the lowest focus score + 2, so a defining metric at 4 can’t hide behind perfect everything-else scores. The preset picks this title’s pillar shares instead of the global one.</p>
         <div class="field-row">
           <div class="field">
             <label for="fPreset">Preset for this title</label>
@@ -499,6 +511,28 @@ function bindEpisodes(band, item, s, save) {
       && displaySeasons(item).some(x => x.number === remembered) ? remembered : landing,
     query: '', sort: 'order', view: 'list', selectedKey: null,
   };
+  // Marginalia landing ref (consumed here, re-applied after async renders
+  // so a late TMDB fetch/backfill can't clobber the flash or scroll).
+  let landingRef = null;
+  try {
+    const rawFocus = sessionStorage.getItem('tierlist.focusEpisode');
+    if (rawFocus) {
+      sessionStorage.removeItem('tierlist.focusEpisode');
+      const f = JSON.parse(rawFocus);
+      if (f.id === item.id && f.ep) {
+        const [sn, nn] = String(f.ep).split(':').map(Number);
+        const ep = episodeList(item).find(e => +e.season === sn && +e.number === nn);
+        if (ep) { landingRef = { season: sn, number: nn }; state.season = epDisplaySeason(ep); }
+      }
+    }
+  } catch { /* private mode / stale handoff */ }
+  function applyLanding() {
+    if (!landingRef) return;
+    const row = listEl.querySelector(`[data-epkey="${CSS.escape(`${landingRef.season}:${landingRef.number}`)}"]`);
+    const det = row?.querySelector('details.ep-notewrap');
+    if (det) det.open = true;
+    if (row) { row.classList.add('ep-flash'); row.scrollIntoView({ block: 'center' }); }
+  }
 
   // Season picker: a styled menu in place of the native <select>, whose
   // popup belongs to the browser (Chromium blue highlight and all).
@@ -560,7 +594,7 @@ function bindEpisodes(band, item, s, save) {
       const sig = `${item.id}|${text}`;
       if (recapEl._sig !== sig) {
         let wantOpen = recapEl.querySelector('details')?.open;
-        try { if (sessionStorage.getItem('tierlist.openRecap') === item.id) wantOpen = true; } catch { /* private mode */ }
+        try { if (sessionStorage.getItem('tierlist.openRecap') === item.id) { wantOpen = true; sessionStorage.removeItem('tierlist.openRecap'); } } catch { /* private mode */ }
         recapEl.innerHTML = recap ? `<details class="ep-recap"><summary>Catch-up recap</summary><pre>${escapeHTML(text)}</pre></details>` : '';
         const det = recapEl.querySelector('details');
         if (det && wantOpen) det.open = true;
@@ -817,31 +851,11 @@ function bindEpisodes(band, item, s, save) {
   });
   renderList();
 
-  // Marginalia landing: arrive from a wall search hit on this episode —
-  // switch to its season, expand its note, flash the row, scroll to it.
-  try {
-    const rawFocus = sessionStorage.getItem('tierlist.focusEpisode');
-    if (rawFocus) {
-      sessionStorage.removeItem('tierlist.focusEpisode');
-      const f = JSON.parse(rawFocus);
-      if (f.id === item.id && f.ep) {
-        const [sn, nn] = String(f.ep).split(':').map(Number);
-        const ep = episodeList(item).find(e => +e.season === sn && +e.number === nn);
-        if (ep) {
-          state.season = epDisplaySeason(ep);
-          renderList();
-          const row = listEl.querySelector(`[data-epkey="${CSS.escape(`${sn}:${nn}`)}"]`);
-          const det = row?.querySelector('details.ep-notewrap');
-          if (det) det.open = true;
-          if (row) { row.classList.add('ep-flash'); row.scrollIntoView({ block: 'center' }); }
-        }
-      }
-    }
-  } catch { /* private mode / stale handoff */ }
+  applyLanding();
 
   // Completed-but-unticked shows backfill from an already-complete guide
   // without any network (guarded inside backfillCompletedWatched).
-  if (backfillCompletedWatched(item) > 0) { save(); renderList(); }
+  if (backfillCompletedWatched(item) > 0) { save(); renderList(); applyLanding(); }
 
   // Everything loads as soon as it can: pull the full episode guide once,
   // cache it on the item, then it's instant forever after. A stale guide
@@ -856,7 +870,7 @@ function bindEpisodes(band, item, s, save) {
       }
       return fetchAllSeasonEpisodes(item, s);
     })()
-      .then((n) => { if (n) { save(); renderList(); } })
+      .then((n) => { if (n) { save(); renderList(); applyLanding(); } })
       .catch((err) => { nextLine.textContent = `Couldn’t load episodes (${err.message}).`; });
   }
   return { renderList };
@@ -876,6 +890,11 @@ function bindDetail(drawer, item, s, onChange) {
     drawer.querySelector('#pillLove').textContent = p.love ?? '—';
     drawer.querySelector('#pillCraft').textContent = p.craft ?? '—';
     drawer.querySelector('#pillMean').textContent = p.meaning ?? '—';
+    const linesNow = capLinesFor(item, s);
+    const capEl = drawer.querySelector('#capLine');
+    if (capEl) capEl.textContent = linesNow.capLine;
+    const presetEl = drawer.querySelector('#presetLine');
+    if (presetEl) presetEl.textContent = linesNow.presetLine;
   };
 
   // Given overall: the owner's gut score, stored as "9.5/10" in item.rating.
@@ -884,11 +903,18 @@ function bindDetail(drawer, item, s, onChange) {
     const raw = givenInput.value.trim();
     if (!raw) { item.rating = ''; save(); return; }
     const n = parseRatingNumber(raw);
-    if (n === null) { givenInput.value = givenOverall(item) === null ? '' : givenOverall(item); return; }
+    if (n === null) {
+      givenInput.value = givenOverall(item) === null ? '' : givenOverall(item);
+      const fnote = drawer.querySelector('#focusNote');
+      if (fnote) fnote.textContent = 'Given needs a number 0–10 — or leave it blank.';
+      return;
+    }
     item.rating = formatGiven(n);
-    givenInput.value = n;
+    givenInput.value = givenOverall(item);
     save();
   });
+
+  givenInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); givenInput.blur(); } });
 
   // Focus & preset: per-title preset shares + focus metrics gating Measured.
   const paintFocusChips = () => {
@@ -1129,7 +1155,11 @@ function bindDetail(drawer, item, s, onChange) {
   bindField('#fStarted', el => { item.watchStarted = el.value.trim(); });
   bindField('#fFinished', el => { item.watchFinished = el.value.trim(); });
   drawer.querySelector('#finishTodayBtn')?.addEventListener('click', () => {
-    item.watchFinished = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    item.watchFinished = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    item.status = 'completed';
+    const stSel0 = drawer.querySelector('#fStatus');
+    if (stSel0) stSel0.value = 'completed';
     const inp = drawer.querySelector('#fFinished');
     if (inp) inp.value = item.watchFinished;
     save();

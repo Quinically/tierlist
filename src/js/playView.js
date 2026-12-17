@@ -4,7 +4,7 @@
 // through the same applyScoreInput + markMetricReviewed paths detail uses.
 import { getState, saveSoon } from './store.js';
 import { escapeHTML } from './util.js';
-import { applyScoreInput, effWeight, effectiveOverall, givenOverall, formatGiven, pillarBreakdown } from './scoring.js';
+import { applyScoreInput, effWeight, effectiveOverall, givenOverall, formatGiven, pillarBreakdown, pillarOfMetric, parseRatingNumber } from './scoring.js';
 import { markMetricReviewed } from './enrichProgress.js';
 import { seanceDeck, seanceTruth, cDocketQueue } from './play.js';
 
@@ -87,7 +87,7 @@ function docketHTML(s) {
         <p class="you-lede">You marked <strong>${escapeHTML(metric.name)}</strong> conflicted (×${escapeHTML(String(effWeight(item, metric)))})${item.note ? ` — “${escapeHTML(item.note)}”` : ''}</p>
         ${item.review ? `<p class="docket-review">${escapeHTML(item.review.slice(0, 240))}${item.review.length > 240 ? '…' : ''}</p>` : ''}
         <p class="you-meta export-note">Everything else on this title: ${escapeHTML(others)}</p>
-        ${(() => { const p = pillarBreakdown(item, s.metrics); const pk = /enjoyment/i.test(metric.name) ? 'love' : /impact/i.test(metric.name) ? 'meaning' : 'craft'; return `<p class="you-meta export-note">Behind the c: love ${fmt(p.love)} · craft ${fmt(p.craft)} · meaning ${fmt(p.meaning)} — ${escapeHTML(metric.name)} sits in ${pk}.</p>`; })()}
+        ${(() => { const p = pillarBreakdown(item, s.metrics); const pk = pillarOfMetric(metric); return `<p class="you-meta export-note">Behind the c: love ${fmt(p.love)} · craft ${fmt(p.craft)} · meaning ${fmt(p.meaning)} — ${escapeHTML(metric.name)} sits in ${pk}.</p>`; })()}
         <p class="docket-scores">Measured <strong>${fmt(effectiveOverall(item, s.metrics, s))}</strong> · Given <strong>${givenOverall(item) === null ? '—' : fmt(givenOverall(item))}</strong> <span class="you-meta">— your gut overall, side by side with the computed one</span></p>
       </div>
     </div>
@@ -160,17 +160,20 @@ export function bindPlay(root, { onOpen, toast } = {}) {
     const rule = (apply) => {
       const item = fresh();
       apply(item);
+      docketSkipped.add(`${cur.item.id}:${cur.metric.id}`); // verdict given: advance, don't re-deal
       markMetricReviewed(item, cur.metric.id);
       saveSoon();
       toast?.('Verdict saved');
       rerender();
     };
     root.querySelector('#docketSet')?.addEventListener('click', () => {
-      const v = root.querySelector('#docketScore')?.value || '';
+      const v = (root.querySelector('#docketScore')?.value || '').trim();
+      if (!v) return toast?.('Type a score 0–10 — or use Blank if it was never attempted.');
       const item = fresh();
       const before = item.scores?.[cur.metric.id];
       const kind = applyScoreInput(item, cur.metric.id, v);
       if (kind === 'ignore') { item.scores[cur.metric.id] = before; return toast?.('That is not a score — 0–10, c, or blank.'); }
+      if (kind === 'conflicted') docketSkipped.add(`${cur.item.id}:${cur.metric.id}`);
       markMetricReviewed(item, cur.metric.id);
       saveSoon();
       toast?.('Verdict saved');
@@ -181,8 +184,8 @@ export function bindPlay(root, { onOpen, toast } = {}) {
       const item = fresh();
       if (!raw) { item.rating = ''; }
       else {
-        const n = +raw.replace(/\/\s*10$/, '');
-        if (!Number.isFinite(n) || n < 0 || n > 10) return toast?.('Given needs a number 0–10 (blank clears it).');
+        const n = parseRatingNumber(raw);
+        if (n === null) return toast?.('Given needs a number 0–10 (blank clears it).');
         item.rating = formatGiven(n);
       }
       saveSoon();

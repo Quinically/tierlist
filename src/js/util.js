@@ -46,8 +46,6 @@ export function searchSnippet(item, query) {
     cached = [];
     if (item.note) cached.push({ text: String(item.note), kind: 'one-liner' });
     if (item.review) cached.push({ text: String(item.review), kind: 'review' });
-    if (item.progress) cached.push({ text: String(item.progress), kind: 'progress note' });
-    if (item.dropReason) cached.push({ text: String(item.dropReason), kind: 'drop reason' });
     const entries = Object.entries(item.episodes || {})
       .map(([key, e]) => {
         const m = /^(\d+):(\d+)$/.exec(key);
@@ -60,6 +58,8 @@ export function searchSnippet(item, query) {
       if (e.note) cached.push({ text: String(e.note), kind: `${episodeCode(e)} note`, ep: epRef });
       if (e.title) cached.push({ text: String(e.title), kind: `${episodeCode(e)} title`, ep: epRef });
     }
+    if (item.progress) cached.push({ text: String(item.progress), kind: 'progress note' });
+    if (item.dropReason) cached.push({ text: String(item.dropReason), kind: 'drop reason' });
     return cached;
   };
   const phraseRe = new RegExp(normQ.split(' ').map(escapeRegExp).join('[^a-z0-9]{1,16}'), 'i');
@@ -81,7 +81,7 @@ export function searchSnippet(item, query) {
     return {
       kind: src.kind,
       ep: src.ep || null,
-      text: `${before}${match}${after}`.trim(),
+      text: `${start > 0 ? '\u2026' : ''}${before}${match}${after}${end < src.text.length ? '\u2026' : ''}`.trim(),
       html: `${start > 0 ? '\u2026' : ''}${escapeHTML(before)}<mark>${escapeHTML(match)}</mark>${escapeHTML(after)}${end < src.text.length ? '\u2026' : ''}`,
     };
   };
