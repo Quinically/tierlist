@@ -743,7 +743,7 @@ body.lock-scroll { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .seance-art { transition: none; } }
 
 /* wall search snippet (your own words, highlighted) */
-.card-snippet { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px; line-height: 1.45; color: var(--ink-mute); margin-top: 4px; text-align: left; }
+.card-snippet { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px; line-height: 1.45; color: var(--ink-mute); margin-top: 4px; text-align: left; }
 .card-snippet-kind { display: block; font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin-bottom: 1px; }
 .card-snippet mark { background: color-mix(in srgb, var(--accent) 38%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
 

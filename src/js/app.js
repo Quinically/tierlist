@@ -1,7 +1,7 @@
 // app.js — boot, routing, global keys. Views render into #main.
 import * as store from './store.js';
 import { renderWall, bindWall, setQuery, currentView, initWallPrefs, persistWallPrefs, resetWallPrefs } from './wall.js';
-import { escapeHTML, STATUSES, statusLabel } from './util.js';
+import { escapeHTML, STATUSES, statusLabel, debounce } from './util.js';
 import { renderYou, bindYou } from './you.js';
 import { renderRanks, bindRanks } from './ranksView.js';
 import { renderPlay, bindPlay } from './playView.js';
@@ -234,11 +234,16 @@ window.addEventListener('hashchange', renderMain);
 document.getElementById('scrim').addEventListener('click', closeDetail);
 document.getElementById('offlineReload').addEventListener('click', () => location.reload());
 
-document.getElementById('searchInput').addEventListener('input', (e) => {
-  setQuery(e.target.value);
+const applySearch = debounce(() => {
+  const inp = document.getElementById('searchInput');
+  setQuery(inp?.value || '');
   syncSearchClear();
   if (view() !== 'wall') location.hash = '#/wall';
   else renderMain();
+}, 120);
+document.getElementById('searchInput').addEventListener('input', () => {
+  syncSearchClear();
+  applySearch();
 });
 // Escape in the search box: first clears the query, then leaves the field.
 document.getElementById('searchInput').addEventListener('keydown', (e) => {

@@ -26,38 +26,57 @@ export function searchHaystack(item) {
 
 const escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// The matched line from your own writing, windowed around the hit and
-// highlighted. Returns { kind, html } with html already escaped + marked,
-// or null when the query only matched title/meta fields (nothing to show).
-export function searchSnippet(item, query, maxLen = 150) {
+// The matched line from your own writing, windowed around the hit.
+// Full-phrase only (raw phrase first, then punctuation-insensitive): a
+// snippet that isn't the matched phrase is worse than none, so single-word
+// fallbacks never produce one. Highlighting is built from raw segments and
+// escaped per segment — regexing escaped text corrupts entities (&amp;).
+// Returns { kind, text, html } (html safe to insert) or null when the query
+// only matched title/meta fields.
+export function searchSnippet(item, query) {
   const rawQ = String(query || '').trim();
-  if (!rawQ) return null;
-  const sources = [];
-  if (item.note) sources.push({ text: String(item.note), kind: 'one-liner' });
-  if (item.review) sources.push({ text: String(item.review), kind: 'review' });
-  for (const e of Object.values(item.episodes || {})) {
-    if (e?.note) sources.push({ text: String(e.note), kind: 'episode note' });
-  }
-  const terms = [rawQ, ...normTitle(rawQ).split(' ').filter(Boolean)];
-  for (const src of sources) {
-    const lower = src.text.toLowerCase();
-    let idx = -1, term = '';
-    for (const t of terms) {
-      const i = lower.indexOf(t.toLowerCase());
-      if (i >= 0) { idx = i; term = t; break; }
+  const normQ = normTitle(rawQ);
+  if (normQ.length < 2) return null;
+  const epCode = (e) => `S${String(e.season ?? '').padStart(2, '0')}\u00b7E${String(e.number ?? '').padStart(2, '0')}`;
+  function* sources() {
+    if (item.note) yield { text: String(item.note), kind: 'one-liner' };
+    if (item.review) yield { text: String(item.review), kind: 'review' };
+    const eps = Object.values(item.episodes || {}).filter(e => e && typeof e === 'object')
+      .sort((a, b) => ((+a.season || 0) - (+b.season || 0)) || ((+a.number || 0) - (+b.number || 0)));
+    for (const e of eps) {
+      if (e.title) yield { text: String(e.title), kind: `${epCode(e)} title` };
+      if (e.note) yield { text: String(e.note), kind: `${epCode(e)} note` };
     }
-    if (idx < 0) continue;
-    const start = Math.max(0, idx - 55);
-    const end = Math.min(src.text.length, idx + term.length + 75, start + maxLen);
-    const slice = src.text.slice(start, end);
-    const highlighted = escapeHTML(slice).replace(
-      new RegExp(escapeRegExp(escapeHTML(term)), 'gi'),
-      (m) => `<mark>${m}</mark>`,
-    );
+  }
+  const phraseRe = new RegExp(normQ.split(' ').map(escapeRegExp).join('[^a-z0-9]+'), 'i');
+  const build = (src, idx, termLen) => {
+    let start = Math.max(0, idx - 25);
+    if (start > 0) {
+      const sp = src.text.indexOf(' ', start);
+      if (sp > start && sp < idx) start = sp + 1;
+    }
+    let end = Math.min(src.text.length, idx + termLen + 45);
+    if (end < src.text.length) {
+      const sp = src.text.lastIndexOf(' ', end);
+      if (sp > idx + termLen) end = sp;
+    }
+    const before = src.text.slice(start, idx);
+    const match = src.text.slice(idx, idx + termLen);
+    const after = src.text.slice(idx + termLen, end);
+    const plain = `${start > 0 ? '\u2026' : ''}${before}${match}${after}${end < src.text.length ? '\u2026' : ''}`;
     return {
       kind: src.kind,
-      html: `${start > 0 ? '…' : ''}${highlighted}${end < src.text.length ? '…' : ''}`,
+      text: plain,
+      html: `${start > 0 ? '\u2026' : ''}${escapeHTML(before)}<mark>${escapeHTML(match)}</mark>${escapeHTML(after)}${end < src.text.length ? '\u2026' : ''}`,
     };
+  };
+  for (const src of sources()) {
+    const idx = src.text.toLowerCase().indexOf(rawQ.toLowerCase());
+    if (idx >= 0) return build(src, idx, rawQ.length);
+  }
+  for (const src of sources()) {
+    const m = phraseRe.exec(src.text);
+    if (m) return build(src, m.index, m[0].length);
   }
   return null;
 }

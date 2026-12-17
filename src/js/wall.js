@@ -84,6 +84,7 @@ function cardHTML(item, index) {
   const tagObjs = (item.vtags || []).map(id => s.vtags.find(v => v.id === id)).filter(Boolean);
   const tagLabels = tagObjs.map(t => t.label);
   const tooltip = [item.title, item.note, ...tagLabels].filter(Boolean).join(' — ');
+  const sn = view.query && !view.tagMode ? searchSnippet(item, view.query) : null;
   const ribbon = (item.foggy || item.forgot)
     ? `<span class="badge ribbon memory">${item.foggy ? 'Foggy' : 'Forgot'}</span>`
     : ['watching', 'planning', 'paused', 'dropped', 'scattered', 'rewatching'].includes(status)
@@ -112,7 +113,7 @@ function cardHTML(item, index) {
           </span>
         </span>` : '';
   return `
-    <button class="card${isSel ? ' selected' : ''}" data-id="${escapeHTML(item.id)}" style="--index:${index}" aria-label="${escapeHTML(tagLabels.length ? `${item.title} — ${tagLabels.join(', ')}` : item.title)}" title="${escapeHTML(tooltip)}" ${view.tagMode ? `aria-pressed="${isSel}"` : ''}>
+    <button class="card${isSel ? ' selected' : ''}" data-id="${escapeHTML(item.id)}" style="--index:${index}" aria-label="${escapeHTML([tagLabels.length ? `${item.title} — ${tagLabels.join(', ')}` : item.title, sn ? `${sn.kind}: ${sn.text}` : ''].filter(Boolean).join(' — '))}" title="${escapeHTML(tooltip)}" ${view.tagMode ? `aria-pressed="${isSel}"` : ''}>
       <span class="card-poster">
         ${item.image
           ? `<img src="${escapeHTML(item.image)}" alt="Poster for ${escapeHTML(item.title)}" loading="lazy" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'card-fallback',textContent:${JSON.stringify(item.title)}}))">`
@@ -130,7 +131,7 @@ function cardHTML(item, index) {
       </span>
       ${s.showTitles !== false ? `<span class="card-name">${escapeHTML(item.title)}</span>` : ''}
       ${s.showMeta !== false ? `<span class="card-sub">${escapeHTML(item.year || '—')} · ${item.type === 'tv' ? 'series' : 'film'}</span>` : ''}
-      ${view.query ? (() => { const sn = searchSnippet(item, view.query); return sn ? `<span class="card-snippet"><span class="card-snippet-kind">${escapeHTML(sn.kind)}</span>${sn.html}</span>` : ''; })() : ''}
+      ${sn ? `<span class="card-snippet"><span class="card-snippet-kind">${escapeHTML(sn.kind)}</span>${sn.html}</span>` : ''}
     </button>`;
 }
 
