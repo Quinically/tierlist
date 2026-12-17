@@ -57,7 +57,7 @@ export function tonightBuckets(state) {
   oneSitting.sort((a, b) => ((a.sortMinutes ?? 999) - (b.sortMinutes ?? 999)) || String(a.item.title || '').localeCompare(String(b.item.title || '')));
 
   const finishSoon = lib
-    .filter(i => enrichable(i) && i.status !== 'planning')
+    .filter(i => enrichable(i) && i.status !== 'planning' && i.status !== 'dropped')
     .map(i => ({ item: i, pending: pendingMetrics(i, metrics).length }))
     .filter(x => x.pending >= 1 && x.pending <= 2)
     .sort((a, b) => a.pending - b.pending || String(a.item.title || '').localeCompare(String(b.item.title || '')));

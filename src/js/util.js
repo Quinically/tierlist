@@ -24,7 +24,7 @@ export function normTitle(s = '') {
 export function searchHaystack(item) {
   const epText = Object.values(item.episodes || {})
     .map(e => `${e?.title || ''} ${e?.note || ''}`).join(' ');
-  return `${item.title || ''} ${item.year || ''} ${(item.genres || []).join(' ')} ${(item.altTitles || []).join(' ')} ${item.note || ''} ${item.review || ''} ${item.progress || ''} ${epText}`;
+  return `${item.title || ''} ${item.year || ''} ${(item.genres || []).join(' ')} ${(item.altTitles || []).join(' ')} ${item.note || ''} ${item.review || ''} ${item.progress || ''} ${item.dropReason || ''} ${epText}`;
 }
 
 const escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -47,6 +47,7 @@ export function searchSnippet(item, query) {
     if (item.note) cached.push({ text: String(item.note), kind: 'one-liner' });
     if (item.review) cached.push({ text: String(item.review), kind: 'review' });
     if (item.progress) cached.push({ text: String(item.progress), kind: 'progress note' });
+    if (item.dropReason) cached.push({ text: String(item.dropReason), kind: 'drop reason' });
     const entries = Object.entries(item.episodes || {})
       .map(([key, e]) => {
         const m = /^(\d+):(\d+)$/.exec(key);

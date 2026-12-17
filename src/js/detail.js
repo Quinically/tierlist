@@ -348,6 +348,7 @@ function detailHTML(item, s) {
           <input id="quitReason" type="text" placeholder="Dropped after S01E03 — pacing broke it" autocomplete="off" aria-label="Why are you quitting this title?" />
           <button type="button" class="btn btn-soft btn-sm" id="quitSave">Record quit</button>
         </div>
+        <p class="you-meta export-note" id="quitNote"></p>
         <div class="field-row">
           <div class="field">
             <label for="fCategory">Category</label>
@@ -432,6 +433,7 @@ function detailHTML(item, s) {
             <option value="rated">Highest rated</option>
           </select>
           <button class="btn btn-soft btn-sm" type="button" id="epMarkSeasonBtn">Mark season watched</button>
+          <button class="btn btn-soft btn-sm" type="button" id="quitToggleEp">Quit &amp; record</button>
         </div>
       </div>
       <div class="ep-progress" role="progressbar" aria-label="Episode progress" id="epProgressWrap"><span class="ep-progress-fill" id="epProgressFill"></span></div>
@@ -1134,22 +1136,33 @@ function bindDetail(drawer, item, s, onChange) {
   });
   // Quit & record: the drop decision as a verdict — exits Continue/Start
   // (status dropped), stays searchable via progress, never nags again.
-  drawer.querySelector('#quitToggle')?.addEventListener('click', () => {
+  const toggleQuitForm = () => {
     const form = drawer.querySelector('#quitForm');
     if (!form) return;
     form.hidden = !form.hidden;
-    if (!form.hidden) drawer.querySelector('#quitReason')?.focus();
-  });
+    if (!form.hidden) {
+      const inp = drawer.querySelector('#quitReason');
+      if (inp && !inp.value && item.dropReason) inp.value = item.dropReason;
+      form.scrollIntoView({ block: 'center' });
+      inp?.focus();
+    }
+  };
+  drawer.querySelector('#quitToggle')?.addEventListener('click', toggleQuitForm);
+  drawer.querySelector('#quitToggleEp')?.addEventListener('click', toggleQuitForm);
   drawer.querySelector('#quitSave')?.addEventListener('click', () => {
     const reason = (drawer.querySelector('#quitReason')?.value || '').trim();
-    const nx = nextUnwatched(item);
-    const code = nx ? episodeCode(nx) : '';
+    // Receipt names the last episode actually watched — never the next one.
+    const watchedEps = episodeList(item).filter(e => e.watched)
+      .sort((a, b) => (a.season - b.season) || (a.number - b.number));
+    const last = watchedEps[watchedEps.length - 1];
+    const code = last ? episodeCode(last) : '';
     item.status = 'dropped';
-    item.progress = reason ? (code ? `Dropped after ${code} — ${reason}` : `Dropped — ${reason}`) : (code ? `Dropped after ${code}` : 'Dropped');
+    item.watchNext = false;
+    item.dropReason = reason;
     const stSel = drawer.querySelector('#fStatus');
     if (stSel) stSel.value = 'dropped';
-    const progInp = drawer.querySelector('#fProgress');
-    if (progInp) progInp.value = item.progress;
+    const note = drawer.querySelector('#quitNote');
+    if (note) note.textContent = `Recorded quit${code ? ` after ${code}` : ''}${reason ? ` — ${reason}` : ''}. It will not resurface in Tonight or Up Next.`;
     save();
   });
   bindField('#fMemory', el => {
@@ -1161,6 +1174,7 @@ function bindDetail(drawer, item, s, onChange) {
 
   drawer.querySelector('#fStatus').addEventListener('change', e => {
     item.status = e.target.value;
+    if (item.status !== 'dropped') item.dropReason = '';
     if (item.status === 'completed' && !item.watchFinished) {
       item.watchFinished = new Date().toISOString().slice(0, 10);
       drawer.querySelector('#fFinished').value = item.watchFinished;

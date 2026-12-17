@@ -169,7 +169,7 @@ const ITEM_DEFAULTS = () => ({
   enrich: { reviewed: {}, doneAt: '' },
   // Per-title scoring customization: focus metric ids that gate the Measured
   // score, and a preset override ('' = global store preset).
-  focusMetrics: [], presetId: '',
+  focusMetrics: [], presetId: '', dropReason: '',
 });
 
 const STATUS_FIX = { pending: 'planning' };
@@ -297,6 +297,7 @@ export function normalizeItem(raw) {
     ? [...new Set(it.focusMetrics.filter(x => typeof x === 'string' && x))].slice(0, 14)
     : [];
   it.presetId = ['balanced', 'critics', 'heart', 'meaning'].includes(it.presetId) ? it.presetId : '';
+  it.dropReason = typeof it.dropReason === 'string' ? it.dropReason.slice(0, 240) : '';
   delete it.cast; // people credits removed entirely (owner call) — display + fetch gone
   it.tmdbVote = Number.isFinite(+it.tmdbVote) && it.tmdbVote !== null && it.tmdbVote !== '' && it.tmdbVote !== undefined ? +it.tmdbVote : null;
   if (it.anilist && typeof it.anilist === 'object') {
