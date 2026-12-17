@@ -145,6 +145,7 @@ export function openDetail(itemId, onChange, orderOverride) {
   document.body.classList.add('lock-scroll');
   // no rAF: deterministic in throttled/occluded tabs (rAF can stall there)
   void drawer.offsetWidth;
+  delete drawer.dataset.quitAfter;
   drawer.classList.add('open');
   bindDetail(drawer, item, s, onChange);
   drawer.querySelector('#detailMenuBtn')?.focus();
@@ -279,6 +280,7 @@ function detailHTML(item, s) {
           item.nextEpisode ? `Next ${episodeCode(item.nextEpisode)}${item.nextEpisode.airDate ? ` · ${escapeHTML(item.nextEpisode.airDate)}` : ''}` : '',
         ].filter(Boolean).join(' · ')}</div>
         <div class="detail-links">${externalLinks(item).map(l => `<a class="detail-link" href="${escapeHTML(l.href)}" target="_blank" rel="noopener">${escapeHTML(l.label)} ↗</a>`).join('')}</div>
+        ${item.status === 'dropped' && item.dropReason ? `<div class="quit-receipt">${escapeHTML(item.dropReason)}</div>` : ''}
       </div>
       <div class="detail-head-score">
         <div class="ov-label">Your system</div>
@@ -594,10 +596,10 @@ function bindEpisodes(band, item, s, save) {
       const sig = `${item.id}|${text}`;
       if (recapEl._sig !== sig) {
         let wantOpen = recapEl.querySelector('details')?.open;
-        try { if (sessionStorage.getItem('tierlist.openRecap') === item.id) { wantOpen = true; sessionStorage.removeItem('tierlist.openRecap'); } } catch { /* private mode */ }
+        try { if (sessionStorage.getItem('tierlist.openRecap') === item.id) wantOpen = true; } catch { /* private mode */ }
         recapEl.innerHTML = recap ? `<details class="ep-recap"><summary>Catch-up recap</summary><pre>${escapeHTML(text)}</pre></details>` : '';
         const det = recapEl.querySelector('details');
-        if (det && wantOpen) det.open = true;
+        if (det && wantOpen) { det.open = true; try { sessionStorage.removeItem('tierlist.openRecap'); } catch { /* private mode */ } }
         recapEl._sig = sig;
       }
     }
@@ -686,6 +688,7 @@ function bindEpisodes(band, item, s, save) {
       </div>
       <div class="ep-actions">
         <button type="button" class="ep-watch" data-ep-watch aria-pressed="${ep.watched ? 'true' : 'false'}">${ep.watched ? 'Watched' : 'Mark watched'}</button>
+        ${ep.watched ? '<button type="button" class="btn-link ep-quit" data-ep-quit>Quit here</button>' : ''}
         <label class="ep-rate">Score
           <input class="ep-rating${ep.rating === 'c' ? ' conflicted' : ''}" data-ep-rating inputmode="decimal" autocomplete="off"
                  value="${escapeHTML(String(ratingVal))}" aria-label="Score for ${episodeCode(ep)} (0–10, c, or blank)" placeholder="—" />
@@ -796,13 +799,34 @@ function bindEpisodes(band, item, s, save) {
       band.querySelector('.ep-grid-detail')?.scrollIntoView({ block: 'nearest' });
       return;
     }
+    const quitSaveBtn = e.target.closest('[data-ep-quit-save]');
+    if (quitSaveBtn) {
+      const qRow = quitSaveBtn.closest('[data-epkey]');
+      const detInp = drawerEl?.querySelector('#quitReason');
+      if (detInp) detInp.value = qRow?.querySelector('.ep-quit-reason')?.value || '';
+      qRow?.querySelector('.ep-quitform')?.remove();
+      drawerEl?.querySelector('#quitSave')?.click();
+      return;
+    }
+    if (e.target.closest('[data-ep-quit-cancel]')) {
+      e.target.closest('.ep-quitform')?.remove();
+      return;
+    }
     const quitBtn = e.target.closest('[data-ep-quit]');
     if (quitBtn) {
       const qRow = quitBtn.closest('[data-epkey]');
       const [qs, qn] = (qRow?.dataset.epkey || '').split(':').map(Number);
       const qEp = episodeList(item).find(x => +x.season === qs && +x.number === qn);
-      drawer.dataset.quitAfter = qEp ? episodeCode(qEp) : '';
-      drawer.querySelector('#quitToggleEp')?.click();
+      const code = qEp ? episodeCode(qEp) : '';
+      if (drawerEl) drawerEl.dataset.quitAfter = code;
+      const main = qRow?.querySelector('.ep-main');
+      if (main && !main.querySelector('.ep-quitform')) {
+        const form = document.createElement('div');
+        form.className = 'ep-quitform';
+        form.innerHTML = `<span>Quit after ${escapeHTML(code)}?</span> <input class="ep-quit-reason" type="text" placeholder="Reason (optional)" aria-label="Why quit after ${escapeHTML(code)}?"> <button type="button" class="btn btn-primary btn-sm" data-ep-quit-save>Record quit</button> <button type="button" class="btn-link" data-ep-quit-cancel>Keep watching</button>`;
+        main.appendChild(form);
+        form.querySelector('input')?.focus();
+      }
       return;
     }
     const btn = e.target.closest('[data-ep-watch]');
@@ -829,6 +853,12 @@ function bindEpisodes(band, item, s, save) {
       setEpisodeNote(item, season, number, e.target.value);
       paintCounts();
       saveSoonEp();
+    }
+  });
+  listEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches?.('.ep-quit-reason')) {
+      e.preventDefault();
+      e.target.closest('.ep-quitform')?.querySelector('[data-ep-quit-save]')?.click();
     }
   });
   listEl.addEventListener('change', (e) => {
@@ -1168,6 +1198,7 @@ function bindDetail(drawer, item, s, onChange) {
     const now = new Date();
     item.watchFinished = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     item.status = 'completed';
+    item.dropReason = '';
     const stSel0 = drawer.querySelector('#fStatus');
     if (stSel0) stSel0.value = 'completed';
     const inp = drawer.querySelector('#fFinished');
@@ -1181,9 +1212,10 @@ function bindDetail(drawer, item, s, onChange) {
     if (!form) return;
     form.hidden = !form.hidden;
     if (!form.hidden) {
+      delete drawer.dataset.quitAfter;
       const inp = drawer.querySelector('#quitReason');
       if (inp && !inp.value && item.dropReason) {
-        inp.value = item.dropReason.replace(/^Dropped after \S+\s*—\s*/, '').replace(/^Dropped\s*—\s*/, '');
+        inp.value = item.dropReason.replace(/^(?:Dropped after \S+|Dropped)(?:\s*—\s*|\s*$)/, '');
       }
       form.scrollIntoView({ block: 'center' });
       inp?.focus();
@@ -1209,6 +1241,8 @@ function bindDetail(drawer, item, s, onChange) {
     if (stSel) stSel.value = 'dropped';
     const note = drawer.querySelector('#quitNote');
     if (note) note.textContent = `${item.dropReason}. It will not resurface in Tonight or Up Next.`;
+    const qForm = drawer.querySelector('#quitForm');
+    if (qForm) qForm.hidden = true;
     save();
   });
   bindField('#fMemory', el => {
@@ -1221,8 +1255,13 @@ function bindDetail(drawer, item, s, onChange) {
   drawer.querySelector('#fStatus').addEventListener('change', e => {
     item.status = e.target.value;
     if (item.status === 'completed' && !item.watchFinished) {
-      item.watchFinished = new Date().toISOString().slice(0, 10);
+      const now2 = new Date();
+      item.watchFinished = `${now2.getFullYear()}-${String(now2.getMonth() + 1).padStart(2, '0')}-${String(now2.getDate()).padStart(2, '0')}`;
       drawer.querySelector('#fFinished').value = item.watchFinished;
+    }
+    if (item.status !== 'dropped') {
+      const qn = drawer.querySelector('#quitNote');
+      if (qn) qn.textContent = '';
     }
     save();
   });

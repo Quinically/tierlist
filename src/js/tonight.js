@@ -2,7 +2,8 @@
 // queue data. No schema, no fetching: episode progress, enrich pending
 // counts, runtimes and memoryEnjoyment are already in the file. The view
 // passes its clean-filtered library, exactly like You/Ranks do.
-import { episodeProgress, nextUnwatched, episodeList } from './episodes.js';
+import { episodeProgress, nextUnwatched, episodeList, epDisplaySeason } from './episodes.js';
+import { givenOverall, effectiveOverall } from './scoring.js';
 import { pendingMetrics, enrichable } from './enrichProgress.js';
 
 const addedAt = (i) => {
@@ -12,6 +13,31 @@ const addedAt = (i) => {
   const t = Date.parse(i.addedAt || '');
   return Number.isFinite(t) ? t : 0;
 };
+
+const startEstimate = (i) => {
+  const rt = +i.runtimeMinutes;
+  if (!Number.isFinite(rt) || rt <= 0) return 9999;
+  return i.type === 'tv' ? rt * Math.max(1, episodeProgress(i).known || 1) : rt;
+};
+
+// Hero candidate from the FULL Continue pool (never a pre-sliced shortlist):
+// freshest-rated recent (<=14 floored days) > undated highly-rated >
+// stale-but-loved (>=8 even if old). Returns { entry, tier } or null.
+export function heroContinueCandidate(b, now = Date.now()) {
+  const cont = b?.continue || [];
+  const ageDays = (iso) => {
+    const t = Date.parse(iso || '');
+    return Number.isFinite(t) ? Math.floor((now - t) / 86400000) : Infinity;
+  };
+  const byRating = (a, bb) => ((bb.lastRating ?? -1) - (a.lastRating ?? -1)) || String(bb.lastWatchedAt || '').localeCompare(String(a.lastWatchedAt || ''));
+  const fresh = cont.filter(x => x.lastWatchedAt && ageDays(x.lastWatchedAt) >= 0 && ageDays(x.lastWatchedAt) <= 14).sort(byRating)[0];
+  if (fresh) return { entry: fresh, tier: 'fresh' };
+  const undatedHot = cont.filter(x => !x.lastWatchedAt && (x.lastRating ?? -1) >= 8).sort(byRating)[0];
+  if (undatedHot) return { entry: undatedHot, tier: 'undatedHot' };
+  const staleHot = cont.filter(x => x.lastWatchedAt && ageDays(x.lastWatchedAt) > 14 && (x.lastRating ?? -1) >= 8).sort(byRating)[0];
+  if (staleHot) return { entry: staleHot, tier: 'staleHot' };
+  return null;
+}
 
 export function tonightBuckets(state) {
   const lib = state?.library || [];
@@ -28,9 +54,13 @@ export function tonightBuckets(state) {
     const nx = nextOf(i);
     if (!nx) continue;
     const prog = progOf(i);
-    const watchedEps = episodeList(i).filter(e => e.watched)
+    const allWatched = episodeList(i).filter(e => e.watched);
+    const regularWatched = allWatched.some(e => epDisplaySeason(e) >= 1)
+      ? allWatched.filter(e => epDisplaySeason(e) >= 1) : allWatched;
+    const watchedEps = [...regularWatched]
       .sort((a, b) => String(b.watchedAt || '').localeCompare(String(a.watchedAt || '')) || (b.season - a.season) || (b.number - a.number));
-    const lastRating = typeof watchedEps[0]?.rating === 'number' ? watchedEps[0].rating : null;
+    const lastRating = watchedEps.find(e => typeof e.rating === 'number')?.rating
+      ?? givenOverall(i) ?? effectiveOverall(i, metrics, state);
     cont.push({ item: i, next: nx, lastWatchedAt: prog.lastWatched?.at || '', pct: prog.pct, lastRating });
   }
   // Freshest first (momentum): most recently ticked on top, undated last.
@@ -41,7 +71,7 @@ export function tonightBuckets(state) {
   const start = lib
     .filter(i => !isMemory(i) && i.status === 'planning' && (i.watchNext || i.priority != null))
     .sort((a, b) => ((a.priority ?? 99) - (b.priority ?? 99))
-      || ((+a.runtimeMinutes > 0 ? +a.runtimeMinutes : 9999) - (+b.runtimeMinutes > 0 ? +b.runtimeMinutes : 9999))
+      || (startEstimate(a) - startEstimate(b))
       || (addedAt(b) - addedAt(a)));
 
   const oneSitting = [];

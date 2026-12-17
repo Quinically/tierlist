@@ -3,9 +3,10 @@ import { getState, saveSoon } from './store.js';
 import { itemOverall, pillarShares, effectiveOverall, effectiveShares, focusCap, givenOverall } from './scoring.js';
 import { escapeHTML, normTitle, statusLabel, setViewRefresh, searchHaystack, searchSnippet, STATUSES } from './util.js';
 import { nextUnwatched, episodeProgress, episodeCode } from './episodes.js';
-import { tonightBuckets } from './tonight.js';
+import { tonightBuckets, heroContinueCandidate } from './tonight.js';
 
 const view = { type: 'all', status: 'all', sort: 'added', query: '', tag: 'all', era: 'all', genre: '', group: 'none', density: 'm', nextOnly: false, tagMode: false, selected: new Set() };
+let handoffStatusOnly = false;
 
 const TYPE_FILTERS = [
   { v: 'all', label: 'All' },
@@ -22,7 +23,7 @@ export function resetWallPrefs() { prefsLoaded = false; }
 export function persistWallPrefs() {
   try {
     const st = getState();
-    st.wallPrefs = { sort: view.sort, group: view.group, type: view.type, status: view.status, era: view.era, tag: view.tag, nextOnly: view.nextOnly }; // genre is session-only handoff state, never persisted
+    st.wallPrefs = { sort: view.sort, group: view.group, type: view.type, status: handoffStatusOnly ? 'all' : view.status, era: view.era, tag: view.tag, nextOnly: view.nextOnly }; // genre + handoff status are session-only, never persisted
     saveSoon();
   } catch { /* welcome screen */ }
 }
@@ -221,10 +222,19 @@ function tonightHTML(s) {
     const d = new Date(ts);
     return Number.isFinite(d.getTime()) && d.getFullYear() >= 2000 ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
   };
-  for (const x of b.continue.slice(0, 4)) {
+  const continueReason = (x) => {
     const rt = +x.item.runtimeMinutes;
-    push('Continue', x.item, `${episodeCode(x.next)} next`,
-      `${episodeCode(x.next)}${x.next.title ? ` ${x.next.title}` : ''}${Number.isFinite(rt) && rt > 0 ? ` · ${rt} min` : ''} — you left it ${leftPhrase(x.lastWatchedAt)}`, 'data-recap="1"', { lastWatchedAt: x.lastWatchedAt, lastRating: x.lastRating });
+    const base = `${episodeCode(x.next)}${x.next.title ? ` ${x.next.title}` : ''}${Number.isFinite(rt) && rt > 0 ? (x.item.type === 'tv' ? ` · ${rt} min/episode` : ` · ${rt} min`) : ''}`;
+    const rated = x.lastRating !== null && x.lastRating !== undefined ? ` · last ep ${x.lastRating}` : '';
+    return `${base}${rated} — you left it ${leftPhrase(x.lastWatchedAt)}`;
+  };
+  // Hero candidate from the FULL Continue pool (persona fix): slicing to
+  // the top 4 first made fresh/loved shows invisible whenever 5+ are active.
+  const heroCand = heroContinueCandidate(b);
+  const preHeroEntry = heroCand?.entry || null;
+  if (preHeroEntry) seen.add(preHeroEntry.item.id);
+  for (const x of b.continue) {
+    push('Continue', x.item, `${episodeCode(x.next)} next`, continueReason(x), 'data-recap="1"', { lastWatchedAt: x.lastWatchedAt, lastRating: x.lastRating });
   }
   for (const it of b.start.slice(0, 4)) {
     const rt = +it.runtimeMinutes;
@@ -244,23 +254,29 @@ function tonightHTML(s) {
   // Start/One sitting and wears its staleness in the reason.
   const contPicks = picks.filter(p => p.bucket === 'Continue');
   for (const p of contPicks) {
-    const stale = p.meta?.lastWatchedAt && (Date.now() - Date.parse(p.meta.lastWatchedAt)) > 14 * 86400000;
+    const stale = p.meta?.lastWatchedAt && Number.isFinite(Date.parse(p.meta.lastWatchedAt)) && Math.floor((Date.now() - Date.parse(p.meta.lastWatchedAt)) / 86400000) > 14;
     p.label = stale ? 'Stale' : 'Continue';
   }
-  const fresh = contPicks
-    .filter(p => p.meta?.lastWatchedAt && (Date.now() - Date.parse(p.meta.lastWatchedAt)) <= 14 * 86400000)
-    .sort((a, b) => ((b.meta.lastRating ?? -1) - (a.meta.lastRating ?? -1)) || String(b.meta.lastWatchedAt).localeCompare(String(a.meta.lastWatchedAt)))[0];
-  const undatedHot = contPicks
-    .filter(p => !p.meta?.lastWatchedAt && (p.meta?.lastRating ?? -1) >= 8)
-    .sort((a, b) => (b.meta.lastRating - a.meta.lastRating))[0];
-  const hero = fresh
-    || undatedHot
+  const preHeroPick = preHeroEntry ? {
+    bucket: 'Continue',
+    label: heroCand.tier === 'staleHot' ? 'Stale' : 'Continue',
+    item: preHeroEntry.item,
+    sub: `${episodeCode(preHeroEntry.next)} next`,
+    reason: heroCand.tier === 'staleHot'
+      ? `Stale — you left it ${leftPhrase(preHeroEntry.lastWatchedAt)} (${episodeCode(preHeroEntry.next)} next). Resume it, or quit it in details and it stops coming back.`
+      : continueReason(preHeroEntry),
+    attrs: 'data-recap="1"',
+    meta: { lastWatchedAt: preHeroEntry.lastWatchedAt, lastRating: preHeroEntry.lastRating },
+  } : null;
+  const hero = preHeroPick
     || picks.find(p => p.bucket === 'Start')
     || picks.find(p => p.bucket === 'One sitting')
     || contPicks[0]
     || picks[0];
-  if (hero.bucket === 'Continue' && hero !== fresh && hero !== undatedHot) {
-    hero.reason = `Stale — you left it ${leftPhrase(hero.meta?.lastWatchedAt)} (${hero.sub}). Resume it, or quit it in details and it stops coming back.`;
+  if (hero.bucket === 'Continue' && hero !== preHeroPick) {
+    hero.reason = hero.label === 'Stale'
+      ? `Stale — you left it ${leftPhrase(hero.meta?.lastWatchedAt)} (${hero.sub}). Resume it, or quit it in details and it stops coming back.`
+      : `Mid-run — undated last tick (${hero.sub}). Resume it, or quit it in details and it stops coming back.`;
   }
   const heroImg = hero.item.backdrop || hero.item.image;
   const heroHTML = `<article class="tonight-hero">
@@ -272,7 +288,7 @@ function tonightHTML(s) {
       <button type="button" class="btn btn-primary" data-upnext="${escapeHTML(hero.item.id)}" ${hero.attrs}>Open it →</button>
     </div>
   </article>`;
-  const rowHTML = picks.filter(pk => pk !== hero).map(pk => tonightItemHTML(pk.item, `${pk.label || pk.bucket} · ${pk.sub}`, `${pk.item.title} — ${pk.label || pk.bucket}: ${pk.sub}`, pk.attrs)).join('');
+  const rowHTML = picks.filter(pk => pk !== hero && pk.item.id !== hero.item.id).map(pk => tonightItemHTML(pk.item, `${pk.label || pk.bucket} · ${pk.sub}`, `${pk.item.title} — ${pk.label || pk.bucket}: ${pk.sub}`, pk.attrs)).join('');
   return `<section class="upnext tonight" aria-label="Tonight"><div class="wall-group-head"><h2>Tonight</h2><span class="meta">pick one, watch one</span></div>${heroHTML}${rowHTML ? `<div class="upnext-row">${rowHTML}</div>` : ''}</section>`;
 }
 
@@ -281,7 +297,7 @@ export function renderWall() {
   initWallPrefs(s);
   try {
     const h = JSON.parse(sessionStorage.getItem('tierlist.wallHandoff') || 'null');
-    if (h) { if (h.genre) view.genre = h.genre; if (h.status) view.status = h.status; sessionStorage.removeItem('tierlist.wallHandoff'); }
+    if (h) { if (h.genre) view.genre = h.genre; if (h.status) { view.status = h.status; handoffStatusOnly = true; } sessionStorage.removeItem('tierlist.wallHandoff'); }
   } catch { try { sessionStorage.removeItem('tierlist.wallHandoff'); } catch { /* private mode */ } }
   if (s.posterDensity && ['s', 'm', 'l'].includes(s.posterDensity)) view.density = s.posterDensity;
   const items = s.library;
@@ -437,7 +453,7 @@ export function bindWall(root, { onOpen }) {
   }
   root.querySelector('[data-empty-add]')?.addEventListener('click', () => document.getElementById('addTitleBtn')?.click());
   root.querySelectorAll('[data-clear-filters]').forEach(b => b.addEventListener('click', () => {
-    view.type = 'all'; view.status = 'all'; view.query = ''; view.tag = 'all'; view.era = 'all'; view.genre = ''; view.group = 'none';
+    view.type = 'all'; view.status = 'all'; view.query = ''; view.tag = 'all'; view.era = 'all'; view.genre = ''; view.nextOnly = false; handoffStatusOnly = false; view.group = 'none';
     const s = document.getElementById('searchInput'); if (s) s.value = '';
     refresh();
   }));
@@ -534,7 +550,7 @@ export function bindWall(root, { onOpen }) {
     if (b.dataset.recap) { try { sessionStorage.setItem('tierlist.openRecap', b.dataset.upnext); } catch { /* private mode */ } }
     onOpen(b.dataset.upnext);
   }));
-  root.querySelector('[data-clear-genre]')?.addEventListener('click', () => { view.genre = ''; view.status = 'all'; persistWallPrefs(); refresh(); });
+  root.querySelector('[data-clear-genre]')?.addEventListener('click', () => { view.genre = ''; view.status = 'all'; handoffStatusOnly = false; persistWallPrefs(); refresh(); });
 
   // Spatial keyboard navigation across the poster grid.
   if (root._kbd) document.removeEventListener('keydown', root._kbd);

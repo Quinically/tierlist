@@ -3,6 +3,7 @@
 // deliberate write path (c-Docket verdicts) goes through the same score /
 // enrich-review helpers the detail view uses.
 import { pillarBreakdown, effectiveOverall } from './scoring.js';
+import { isMetricReviewed } from './enrichProgress.js';
 
 const isMemory = (i) => !!(i.foggy || i.forgot);
 const hasArt = (i) => !!(i.image || i.backdrop);
@@ -44,7 +45,7 @@ export function cDocketQueue(state) {
     if (isMemory(item)) continue;
     for (const metric of metrics) {
       const v = item.scores?.[metric.id];
-      if (typeof v === 'string' && /^c$/i.test(v)) out.push({ item, metric });
+      if (typeof v === 'string' && /^c$/i.test(v) && !isMetricReviewed(item, metric.id)) out.push({ item, metric });
     }
   }
   return out;

@@ -141,7 +141,7 @@ export function parseRatingNumber(str = '') {
   const s = String(str || '').trim();
   if (!s) return null;
   if (/^beyond(\s+perfect|\s+10|\+)?$/i.test(s)) return 10;
-  if (/shit/i.test(s)) return 2;
+  if (/^shit(\s+0)?$/i.test(s)) return 2;
   const m = s.match(/(\d+(?:\.\d+)?)\s*\/\s*10/);
   if (m) return Math.max(0, Math.min(10, parseFloat(m[1])));
   const bare = s.match(/^(\d+(?:\.\d+)?)$/);
@@ -176,7 +176,8 @@ export function effectiveShares(item, state) {
 // Measured score — a romance-focused anime with Romance at 4 cannot
 // measure above 6, however perfect everything else is. Cap = min + 2.
 export function focusCap(item, metrics) {
-  const ids = Array.isArray(item?.focusMetrics) ? item.focusMetrics : [];
+  const known = new Set((metrics || []).map(m => m.id));
+  const ids = (Array.isArray(item?.focusMetrics) ? item.focusMetrics : []).filter(id => known.has(id));
   if (!ids.length) return null;
   const vals = ids.map(id => num(item.scores || {}, id)).filter(v => v !== null);
   return vals.length ? Math.round((Math.min(...vals) + 2) * 10) / 10 : null;
