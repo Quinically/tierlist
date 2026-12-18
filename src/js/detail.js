@@ -150,7 +150,7 @@ export function openDetail(itemId, onChange, orderOverride) {
   try { if (sessionStorage.getItem('tierlist.openRecap') === itemId) { drawer.dataset.openRecap = '1'; sessionStorage.removeItem('tierlist.openRecap'); } } catch { /* private mode */ }
   drawer.classList.add('open');
   bindDetail(drawer, item, s, onChange);
-  drawer.querySelector('#detailMenuBtn')?.focus();
+  if (drawer.dataset.stagedQuit) { delete drawer.dataset.stagedQuit; } else drawer.querySelector('#detailMenuBtn')?.focus();
 }
 
 export function closeDetail() {
@@ -960,7 +960,7 @@ function bindEpisodes(band, item, s, save) {
       return fetchAllSeasonEpisodes(item, s);
     })()
       .then((n) => { if (n) { save(); renderList(); applyLanding(); } })
-      .catch((err) => { if (!episodeList(item).some(e => e.title)) nextLine.textContent = `Couldn’t load episodes (${err.message}).`; });
+      .catch((err) => { if (episodeList(item).some(e => e.title)) renderList(); else nextLine.textContent = `Couldn’t load episodes (${err.message}).`; });
   }
   return { renderList, applyLanding };
 }
@@ -1285,8 +1285,8 @@ function bindDetail(drawer, item, s, onChange) {
     const form = drawer.querySelector('#quitForm');
     if (!form) return;
     form.hidden = !form.hidden;
+    delete drawer.dataset.quitAfter;
     if (!form.hidden) {
-      delete drawer.dataset.quitAfter;
       const inp = drawer.querySelector('#quitReason');
       if (inp && !inp.value && item.dropReason) {
         inp.value = item.dropReason.replace(/^(?:Dropped after \S+|Dropped)(?:\s*—\s*|\s*$)/, '');
@@ -1336,6 +1336,7 @@ function bindDetail(drawer, item, s, onChange) {
       if (q && q.id === item.id) {
         sessionStorage.removeItem('tierlist.openQuit');
         toggleQuitForm();
+        drawer.dataset.stagedQuit = '1';
         if (q.code) drawer.dataset.quitAfter = q.code;
       }
     }

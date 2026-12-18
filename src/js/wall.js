@@ -298,15 +298,19 @@ function tonightHTML(s) {
 
 // ---- right-click title menu (quick verdicts; details stays one click away)
 const DISMISS_KEY = 'tierlist.tonight.dismissed';
+const localDateStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 function loadDismissed() {
   try {
     const d = JSON.parse(localStorage.getItem(DISMISS_KEY) || 'null');
-    if (d && d.date === new Date().toISOString().slice(0, 10) && Array.isArray(d.ids)) return new Set(d.ids);
+    if (d && d.date === localDateStr() && Array.isArray(d.ids)) return new Set(d.ids);
   } catch { /* private mode */ }
   return new Set();
 }
 function saveDismissed(set) {
-  try { localStorage.setItem(DISMISS_KEY, JSON.stringify({ date: new Date().toISOString().slice(0, 10), ids: [...set] })); } catch { /* private mode */ }
+  try { localStorage.setItem(DISMISS_KEY, JSON.stringify({ date: localDateStr(), ids: [...set] })); } catch { /* private mode */ }
 }
 let ctxMenuEl = null, ctxInvoker = null, ctxCleanup = null;
 function closeTitleMenu(refocus = true) {
@@ -321,15 +325,14 @@ function showTitleMenu(x, y, item, source, onOpen, invoker) {
   const nx = item.type === 'tv' ? nextUnwatched(item) : null;
   const items = [];
   const push = (label, action, opts = {}) => items.push({ label, action, ...opts });
-  if (source === 'tonight' && item.type === 'tv' && nx) {
+  if (source === 'tonight' && item.type === 'tv' && nx && episodeProgress(item).watched > 0) {
     push('Catch-up recap', () => {
       try { sessionStorage.setItem('tierlist.openRecap', item.id); } catch { /* private mode */ }
       onOpen(item.id);
     }, { hint: episodeCode(nx) });
-  } else {
-    push('Open details', () => onOpen(item.id));
   }
-  if (nx) {
+  push('Open details', () => onOpen(item.id));
+  if (nx && item.status !== 'dropped') {
     push(`Mark ${episodeCode(nx)} watched`, () => {
       setEpisodeWatched(item, nx.season, nx.number, true);
       saveSoon();
@@ -354,15 +357,18 @@ function showTitleMenu(x, y, item, source, onOpen, invoker) {
     const i = STATUSES.findIndex(st => st.v === item.status);
     item.status = STATUSES[(i + 1) % STATUSES.length].v;
     if (item.status === 'dropped') item.watchNext = false;
+    if (item.status !== 'dropped') item.dropReason = '';
+    if (item.status === 'completed' && !item.watchFinished) item.watchFinished = localDateStr();
     saveSoon();
     document.dispatchEvent(new CustomEvent('tl-paint-sidebar'));
     fireViewRefresh();
   }, { hint: 'cycle' });
   push(item.hideInClean ? 'Show in Clean view' : 'Hide in Clean view', () => {
     item.hideInClean = !item.hideInClean;
+    if (item.hideInClean) view.selected.delete(item.id);
     saveSoon();
     fireViewRefresh();
-  }, { checked: !!item.hideInClean });
+  }, { tick: !!item.hideInClean });
   push('Quit & record…', () => {
     const watchedEps = episodeList(item).filter(e => e.watched)
       .sort((a, b) => String(b.watchedAt || '').localeCompare(String(a.watchedAt || '')) || (b.season - a.season) || (b.number - a.number));
@@ -377,12 +383,16 @@ function showTitleMenu(x, y, item, source, onOpen, invoker) {
   menu.setAttribute('aria-label', `Actions for ${item.title}`);
   menu.innerHTML = items.map((it, i) => `
     ${it.danger ? '<div class="ctx-sep" aria-hidden="true"></div>' : ''}
-    <button type="button" class="ctx-item${it.danger ? ' is-danger' : ''}" role="menuitem" data-ctx-index="${i}" aria-checked="${it.checked ? 'true' : 'false'}">
-      <span class="ctx-check" aria-hidden="true">${it.checked ? '✓' : ''}</span>
+    <button type="button" class="ctx-item${it.danger ? ' is-danger' : ''}" role="${'checked' in it ? 'menuitemcheckbox' : 'menuitem'}" data-ctx-index="${i}"${'checked' in it ? ` aria-checked="${it.checked ? 'true' : 'false'}"` : ''}>
+      <span class="ctx-check" aria-hidden="true">${it.checked || it.tick ? '✓' : ''}</span>
       <span class="ctx-label">${escapeHTML(it.label)}</span>
       ${it.hint ? `<span class="ctx-hint">${escapeHTML(it.hint)}</span>` : ''}
     </button>`).join('');
   document.body.appendChild(menu);
+  if (!x && !y && invoker) {
+    const r = invoker.getBoundingClientRect();
+    x = r.left; y = r.bottom + 4;
+  }
   const mw = menu.offsetWidth, mh = menu.offsetHeight;
   menu.style.left = `${Math.max(8, Math.min(x, innerWidth - mw - 8))}px`;
   menu.style.top = `${Math.max(8, Math.min(y, innerHeight - mh - 8))}px`;
@@ -392,23 +402,39 @@ function showTitleMenu(x, y, item, source, onOpen, invoker) {
   const onDocClick = (e) => { if (menu && !menu.contains(e.target)) closeTitleMenu(false); };
   const onDocMenu = (e) => { if (menu && !menu.contains(e.target)) closeTitleMenu(false); };
   const onResize = () => closeTitleMenu(false);
+  const onScroll = () => closeTitleMenu(false);
+  const onHash = () => closeTitleMenu(false);
+  const onFocusIn = (e) => { if (menu && !menu.contains(e.target)) closeTitleMenu(false); };
   document.addEventListener('click', onDocClick, true);
   document.addEventListener('contextmenu', onDocMenu, true);
+  document.addEventListener('focusin', onFocusIn, true);
   window.addEventListener('resize', onResize);
+  window.addEventListener('scroll', onScroll, true);
+  window.addEventListener('hashchange', onHash);
   ctxCleanup = () => {
     document.removeEventListener('click', onDocClick, true);
     document.removeEventListener('contextmenu', onDocMenu, true);
+    document.removeEventListener('focusin', onFocusIn, true);
     window.removeEventListener('resize', onResize);
+    window.removeEventListener('scroll', onScroll, true);
+    window.removeEventListener('hashchange', onHash);
   };
   menu.querySelectorAll('[data-ctx-index]').forEach(btn => btn.addEventListener('click', () => {
     const it = items[+btn.dataset.ctxIndex];
+    const inv = ctxInvoker;
     closeTitleMenu(false);
+    inv?.focus?.();
     it?.action?.();
+    if (document.activeElement === document.body) {
+      const t = document.querySelector(`.card[data-id="${CSS.escape(item.id)}"]`) || document.querySelector(`[data-upnext="${CSS.escape(item.id)}"]`);
+      t?.focus?.();
+    }
   }));
   menu.addEventListener('keydown', (e) => {
     const btns = [...menu.querySelectorAll('[data-ctx-index]')];
     const idx = btns.indexOf(document.activeElement);
-    if (e.key === 'Escape') { e.preventDefault(); closeTitleMenu(true); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeTitleMenu(true); }
+    else if (/^[1-5]$/.test(e.key)) closeTitleMenu(false);
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const next = btns[(idx + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length];
@@ -678,6 +704,11 @@ export function bindWall(root, { onOpen }) {
   };
   root.addEventListener('keydown', root._quickKey);
 
+  root.querySelector('.tonight-hero')?.addEventListener('contextmenu', (e) => {
+    const b = e.currentTarget.querySelector('[data-upnext]');
+    const it = b ? getState().library.find(x => x.id === b.dataset.upnext) : null;
+    if (it) { e.preventDefault(); showTitleMenu(e.clientX, e.clientY, it, 'tonight', onOpen, b); }
+  });
   root.querySelectorAll('[data-upnext]').forEach(b => {
     b.addEventListener('click', () => {
       if (b.dataset.recap) { try { sessionStorage.setItem('tierlist.openRecap', b.dataset.upnext); } catch { /* private mode */ } }
