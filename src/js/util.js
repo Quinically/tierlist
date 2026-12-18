@@ -59,7 +59,7 @@ export function searchSnippet(item, query) {
       if (e.title) cached.push({ text: String(e.title), kind: `${episodeCode(e)} title`, ep: epRef });
     }
     if (item.progress) cached.push({ text: String(item.progress), kind: 'progress note' });
-    if (item.dropReason) cached.push({ text: String(item.dropReason), kind: 'drop reason' });
+    if (item.dropReason && item.status === 'dropped') cached.push({ text: String(item.dropReason), kind: 'drop reason' });
     return cached;
   };
   const phraseRe = new RegExp(normQ.split(' ').map(escapeRegExp).join('[^a-z0-9]{1,16}'), 'i');

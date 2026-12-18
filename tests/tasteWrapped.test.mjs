@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeTaste, formatWatchTime } from '../src/js/taste.js';
-import { tonightBuckets } from '../src/js/tonight.js';
+import { tonightBuckets, heroContinueCandidate } from '../src/js/tonight.js';
 import { buildWrapped, wrappedNarrative } from '../src/js/wrapped.js';
 
 const metrics = [
@@ -140,6 +140,21 @@ test('tonight continue: freshest tick first, undated last, dropped never almost-
   assert.deepEqual(b.continue.map(x => x.item.id), ['fresh', 'stale', 'undated']);
   assert.equal(b.continue[0].lastRating, 4);
   assert.ok(!b.finishSoon.some(x => x.item.id === 'qd')); // dropped never resurfaces as homework
+});
+
+test('hero candidate comes from the full pool, not a slice', () => {
+  const now = Date.parse('2026-12-17T12:00:00');
+  const entry = (id, daysAgo, lastRating) => ({
+    item: { id }, lastWatchedAt: new Date(now - daysAgo * 86400000).toISOString().slice(0, 10), lastRating,
+  });
+  const b = { continue: [entry('s1', 90, 9), entry('s2', 60, 9), entry('s3', 40, 9), entry('s4', 20, 9), entry('fresh', 1, 5)] };
+  const hero = heroContinueCandidate(b, now);
+  assert.equal(hero.entry.item.id, 'fresh'); // 5th in the list, still found
+  assert.equal(hero.tier, 'fresh');
+  const undated = { continue: [entry('d1', 30, 5), { item: { id: 'u1' }, lastWatchedAt: '', lastRating: 9 }] };
+  assert.equal(heroContinueCandidate(undated, now).tier, 'undatedHot');
+  const future = { continue: [{ item: { id: 'f1' }, lastWatchedAt: '2027-01-01', lastRating: 7 }] };
+  assert.equal(heroContinueCandidate(future, now).tier, 'fresh'); // clock skew clamps to fresh, never invisible
 });
 
 test('wrapped narrative names the love-vs-craft split, not just counts', () => {

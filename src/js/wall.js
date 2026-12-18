@@ -20,10 +20,11 @@ export function currentView() { return view; }
 
 let prefsLoaded = false;
 export function resetWallPrefs() { prefsLoaded = false; }
+export function clearHandoffStatusOnly() { handoffStatusOnly = false; }
 export function persistWallPrefs() {
   try {
     const st = getState();
-    st.wallPrefs = { sort: view.sort, group: view.group, type: view.type, status: handoffStatusOnly ? 'all' : view.status, era: view.era, tag: view.tag, nextOnly: view.nextOnly }; // genre + handoff status are session-only, never persisted
+    st.wallPrefs = { sort: view.sort, group: view.group, type: view.type, status: handoffStatusOnly ? (st.wallPrefs?.status || 'all') : view.status, era: view.era, tag: view.tag, nextOnly: view.nextOnly }; // genre + handoff status are session-only, never persisted
     saveSoon();
   } catch { /* welcome screen */ }
 }
@@ -194,7 +195,7 @@ function tonightItemHTML(it, sub = '', titleText = '', attrs = '') {
 }
 
 function tonightHTML(s) {
-  if (view.genre || view.status !== 'all') return ''; // a filtered wall shows no global pick
+  if (view.genre || view.status !== 'all' || view.type !== 'all' || view.tag !== 'all' || view.era !== 'all' || view.nextOnly) return ''; // a filtered wall shows no global pick
   const vis = s.cleanMode !== false ? { ...s, library: (s.library || []).filter(i => !i.hideInClean) } : s;
   const b = tonightBuckets(vis);
   // One hero pick with its reason, then a deduped row of the rest.
@@ -225,15 +226,14 @@ function tonightHTML(s) {
   const continueReason = (x) => {
     const rt = +x.item.runtimeMinutes;
     const base = `${episodeCode(x.next)}${x.next.title ? ` ${x.next.title}` : ''}${Number.isFinite(rt) && rt > 0 ? (x.item.type === 'tv' ? ` · ${rt} min/episode` : ` · ${rt} min`) : ''}`;
-    const rated = x.lastRating !== null && x.lastRating !== undefined ? ` · last ep ${x.lastRating}` : '';
+    const rated = x.lastEpRating !== null && x.lastEpRating !== undefined ? ` · last ep ${x.lastEpRating}` : '';
     return `${base}${rated} — you left it ${leftPhrase(x.lastWatchedAt)}`;
   };
   // Hero candidate from the FULL Continue pool (persona fix): slicing to
   // the top 4 first made fresh/loved shows invisible whenever 5+ are active.
   const heroCand = heroContinueCandidate(b);
   const preHeroEntry = heroCand?.entry || null;
-  if (preHeroEntry) seen.add(preHeroEntry.item.id);
-  for (const x of b.continue) {
+  for (const x of b.continue.slice(0, 6)) { // row cap only; hero selection uses the full pool
     push('Continue', x.item, `${episodeCode(x.next)} next`, continueReason(x), 'data-recap="1"', { lastWatchedAt: x.lastWatchedAt, lastRating: x.lastRating });
   }
   for (const it of b.start.slice(0, 4)) {
@@ -248,7 +248,7 @@ function tonightHTML(s) {
   }
   for (const x of b.finishSoon.slice(0, 4)) push('Almost scored', x.item, `${x.pending} question${x.pending === 1 ? '' : 's'} left`, `${x.pending} scoring question${x.pending === 1 ? '' : 's'} left — a five-minute finish`);
   for (const it of b.rewatchMemory.slice(0, 4)) push('Rewatch', it, it.memoryEnjoyment != null ? `memory ${it.memoryEnjoyment}` : 'from memory', it.memoryEnjoyment != null ? `You remember it at ${it.memoryEnjoyment} — rewatch to rate it properly` : 'From memory only — rewatch to rate it properly');
-  if (!picks.length) return '';
+  if (!picks.length && !preHeroEntry) return '';
   // Hero rule (persona fix): momentum first, guilt second. A Continue ticked
   // within 14 days outranks everything; long-stale Continue demotes below
   // Start/One sitting and wears its staleness in the reason.
@@ -311,6 +311,7 @@ export function renderWall() {
     .filter(i => !(s.cleanMode !== false && i.hideInClean) && i.status !== 'dropped' && (i.watchNext || (i.status === 'planning' && i.priority != null) || (i.type === 'tv' && i.status === 'watching' && nextUnwatched(i))))
     .sort((a, b) => ((a.priority ?? 99) - (b.priority ?? 99)) || ((b.addedAt || 0) - (a.addedAt || 0)));
   const hidden = items.length - visible.length;
+  const tonightSuppressed = !!(view.genre || view.status !== 'all' || view.type !== 'all' || view.tag !== 'all' || view.era !== 'all' || view.nextOnly);
 
   return `
     <div class="masthead">
@@ -369,7 +370,7 @@ export function renderWall() {
       <button class="btn btn-soft btn-sm" id="tagModeDone" type="button">Done</button>
     </div>` : ''}
     ${hidden > 0 ? `<p class="hidden-count" style="margin:-8px 0 14px">${hidden} hidden by filters — <button type="button" data-clear-filters>clear filters</button></p>` : ''}
-    ${!view.query ? tonightHTML(s) || (queue.length ? `<section class="upnext" aria-label="Up next">
+    ${!view.query ? tonightHTML(s) || (queue.length && !tonightSuppressed ? `<section class="upnext" aria-label="Up next">
       <div class="wall-group-head"><h2>Up next</h2><span class="meta">${queue.length} queued</span></div>
       <div class="upnext-row">${queue.map(it => {
         const nx = it.type === 'tv' ? nextUnwatched(it) : null;
@@ -550,7 +551,7 @@ export function bindWall(root, { onOpen }) {
     if (b.dataset.recap) { try { sessionStorage.setItem('tierlist.openRecap', b.dataset.upnext); } catch { /* private mode */ } }
     onOpen(b.dataset.upnext);
   }));
-  root.querySelector('[data-clear-genre]')?.addEventListener('click', () => { view.genre = ''; view.status = 'all'; handoffStatusOnly = false; persistWallPrefs(); refresh(); });
+  root.querySelector('[data-clear-genre]')?.addEventListener('click', () => { view.genre = ''; if (handoffStatusOnly) { view.status = 'all'; handoffStatusOnly = false; } persistWallPrefs(); refresh(); });
 
   // Spatial keyboard navigation across the poster grid.
   if (root._kbd) document.removeEventListener('keydown', root._kbd);

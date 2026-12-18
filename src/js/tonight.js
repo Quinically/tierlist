@@ -17,7 +17,9 @@ const addedAt = (i) => {
 const startEstimate = (i) => {
   const rt = +i.runtimeMinutes;
   if (!Number.isFinite(rt) || rt <= 0) return 9999;
-  return i.type === 'tv' ? rt * Math.max(1, episodeProgress(i).known || 1) : rt;
+  if (i.type !== 'tv') return rt;
+  const known = episodeProgress(i).known || 0;
+  return known > 0 ? rt * known : 9999;
 };
 
 // Hero candidate from the FULL Continue pool (never a pre-sliced shortlist):
@@ -27,14 +29,14 @@ export function heroContinueCandidate(b, now = Date.now()) {
   const cont = b?.continue || [];
   const ageDays = (iso) => {
     const t = Date.parse(iso || '');
-    return Number.isFinite(t) ? Math.floor((now - t) / 86400000) : Infinity;
+    return Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / 86400000)) : Infinity;
   };
   const byRating = (a, bb) => ((bb.lastRating ?? -1) - (a.lastRating ?? -1)) || String(bb.lastWatchedAt || '').localeCompare(String(a.lastWatchedAt || ''));
   const fresh = cont.filter(x => x.lastWatchedAt && ageDays(x.lastWatchedAt) >= 0 && ageDays(x.lastWatchedAt) <= 14).sort(byRating)[0];
   if (fresh) return { entry: fresh, tier: 'fresh' };
   const undatedHot = cont.filter(x => !x.lastWatchedAt && (x.lastRating ?? -1) >= 8).sort(byRating)[0];
   if (undatedHot) return { entry: undatedHot, tier: 'undatedHot' };
-  const staleHot = cont.filter(x => x.lastWatchedAt && ageDays(x.lastWatchedAt) > 14 && (x.lastRating ?? -1) >= 8).sort(byRating)[0];
+  const staleHot = cont.filter(x => Number.isFinite(Date.parse(x.lastWatchedAt || '')) && ageDays(x.lastWatchedAt) > 14 && (x.lastRating ?? -1) >= 8).sort(byRating)[0];
   if (staleHot) return { entry: staleHot, tier: 'staleHot' };
   return null;
 }
@@ -59,9 +61,9 @@ export function tonightBuckets(state) {
       ? allWatched.filter(e => epDisplaySeason(e) >= 1) : allWatched;
     const watchedEps = [...regularWatched]
       .sort((a, b) => String(b.watchedAt || '').localeCompare(String(a.watchedAt || '')) || (b.season - a.season) || (b.number - a.number));
-    const lastRating = watchedEps.find(e => typeof e.rating === 'number')?.rating
-      ?? givenOverall(i) ?? effectiveOverall(i, metrics, state);
-    cont.push({ item: i, next: nx, lastWatchedAt: prog.lastWatched?.at || '', pct: prog.pct, lastRating });
+    const lastEpRating = watchedEps.find(e => typeof e.rating === 'number')?.rating ?? null;
+    const lastRating = lastEpRating ?? givenOverall(i) ?? effectiveOverall(i, metrics, state);
+    cont.push({ item: i, next: nx, lastWatchedAt: prog.lastWatched?.at || '', pct: prog.pct, lastRating, lastEpRating });
   }
   // Freshest first (momentum): most recently ticked on top, undated last.
   cont.sort((a, b) =>
