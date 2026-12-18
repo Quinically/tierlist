@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeTaste, formatWatchTime } from '../src/js/taste.js';
-import { tonightBuckets, heroContinueCandidate } from '../src/js/tonight.js';
+import { tonightBuckets, heroContinueCandidate, continueRowSelection } from '../src/js/tonight.js';
 import { buildWrapped, wrappedNarrative } from '../src/js/wrapped.js';
 
 const metrics = [
@@ -155,6 +155,19 @@ test('hero candidate comes from the full pool, not a slice', () => {
   assert.equal(heroContinueCandidate(undated, now).tier, 'undatedHot');
   const future = { continue: [{ item: { id: 'f1' }, lastWatchedAt: '2027-01-01', lastRating: 7 }] };
   assert.equal(heroContinueCandidate(future, now).tier, 'fresh'); // clock skew clamps to fresh, never invisible
+});
+
+test('continue row selection reserves undated and stale-loved slots', () => {
+  const now = Date.parse('2026-12-17T12:00:00');
+  const e = (id, daysAgo, lastRating) => ({
+    item: { id }, lastWatchedAt: daysAgo === null ? '' : new Date(now - daysAgo * 86400000).toISOString().slice(0, 10), lastRating,
+  });
+  const cont = [e('d1', 1, 5), e('d2', 2, 5), e('d3', 3, 5), e('d4', 4, 5), e('d5', 5, 5), e('d6', 6, 5), e('undated', null, 9), e('stale9', 40, 9)];
+  const sel = continueRowSelection(cont, 6, now).map(x => x.item.id);
+  assert.ok(sel.includes('undated')); // would be invisible under a plain date-desc top-6
+  assert.ok(sel.includes('stale9'));
+  assert.equal(sel.length, 6);
+  assert.deepEqual(sel.slice(0, 3), ['d1', 'd2', 'd3']);
 });
 
 test('wrapped narrative names the love-vs-craft split, not just counts', () => {

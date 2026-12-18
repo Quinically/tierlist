@@ -283,7 +283,7 @@ function detailHTML(item, s) {
         <div class="detail-runtime">${[
           item.runtimeMinutes ? `${item.runtimeMinutes} min` : '',
           regularSeasons(item).length ? `${regularSeasons(item).length} season${regularSeasons(item).length === 1 ? '' : 's'} · ${regularSeasons(item).reduce((a, x) => a + (+x.episodeCount || 0), 0)} episodes` : '',
-          item.nextEpisode ? `Next ${episodeCode(item.nextEpisode)}${item.nextEpisode.airDate ? ` · ${escapeHTML(item.nextEpisode.airDate)}` : ''}` : '',
+          item.status !== 'dropped' && item.nextEpisode ? `Next ${episodeCode(item.nextEpisode)}${item.nextEpisode.airDate ? ` · ${escapeHTML(item.nextEpisode.airDate)}` : ''}` : '',
         ].filter(Boolean).join(' · ')}</div>
         <div class="detail-links">${externalLinks(item).map(l => `<a class="detail-link" href="${escapeHTML(l.href)}" target="_blank" rel="noopener">${escapeHTML(l.label)} ↗</a>`).join('')}</div>
         ${item.status === 'dropped' && item.dropReason ? `<div class="quit-receipt">${escapeHTML(item.dropReason)}</div>` : ''}
@@ -361,7 +361,7 @@ function detailHTML(item, s) {
         <div class="field-row quit-row">
           <div class="field">
             <label>Quit this title</label>
-            <button type="button" class="btn btn-soft btn-sm" id="quitToggle">Quit &amp; record why…</button>
+            ${item.type !== 'tv' ? '<button type="button" class="btn btn-soft btn-sm" id="quitToggle">Quit &amp; record why…</button>' : ''}
           </div>
         </div>
         <div class="quit-form" id="quitForm" hidden>
@@ -453,7 +453,6 @@ function detailHTML(item, s) {
             <option value="rated">Highest rated</option>
           </select>
           <button class="btn btn-soft btn-sm" type="button" id="epMarkSeasonBtn">Mark season watched</button>
-          <button class="btn btn-soft btn-sm" type="button" id="quitToggleEp">Quit &amp; record</button>
         </div>
       </div>
       <div class="ep-progress" role="progressbar" aria-label="Episode progress" id="epProgressWrap"><span class="ep-progress-fill" id="epProgressFill"></span></div>
@@ -717,7 +716,9 @@ function bindEpisodes(band, item, s, save) {
     fillEl.style.width = `${pct}%`;
     wrapEl.setAttribute('aria-valuenow', String(pct));
     const next = nextUnwatched(item);
-    nextLine.textContent = next ? `Up next: ${episodeCode(next)}${next.title ? ` — ${next.title}` : ''}` : (prog.known && prog.watched >= prog.known ? 'Every known episode watched.' : '');
+    nextLine.textContent = item.status === 'dropped'
+      ? (item.dropReason || 'Dropped.')
+      : next ? `Up next: ${episodeCode(next)}${next.title ? ` — ${next.title}` : ''}` : (prog.known && prog.watched >= prog.known ? 'Every known episode watched.' : '');
 
     if (state.view === 'grid') { renderGrid(); return; }
 
@@ -734,7 +735,7 @@ function bindEpisodes(band, item, s, save) {
     }
     listEl.innerHTML = eps.map(ep => {
       const key = epKey(ep.season, ep.number);
-      const isNext = next && +next.season === +ep.season && +next.number === +ep.number;
+      const isNext = item.status !== 'dropped' && next && +next.season === +ep.season && +next.number === +ep.number;
       const ratingVal = ep.rating === null || ep.rating === undefined ? '' : ep.rating;
       const conflicted = ep.rating === 'c';
       return `<article class="ep-row${ep.watched ? ' is-watched' : ''}${isNext ? ' is-next' : ''}" data-epkey="${escapeHTML(key)}">
@@ -914,7 +915,7 @@ function bindEpisodes(band, item, s, save) {
   // cache it on the item, then it's instant forever after. A stale guide
   // revalidates the show record first so grown seasons are discovered;
   // complete seasons are never refetched either way.
-  if (item.tmdbId && (incompleteSeasons(item).length > 0 || seasonsStale(item))) {
+  if (item.tmdbId && item.status !== 'dropped' && (incompleteSeasons(item).length > 0 || seasonsStale(item))) {
     nextLine.textContent = 'Loading episodes from TMDB…';
     (async () => {
       if (seasonsStale(item)) {

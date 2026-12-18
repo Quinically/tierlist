@@ -41,6 +41,28 @@ export function heroContinueCandidate(b, now = Date.now()) {
   return null;
 }
 
+// Tonight row visibility: freshest 3 dated, then best undated, then
+// best stale-but-loved — so runners-up in those tiers stay visible at
+// library scale instead of being rationed out by a plain date-desc top-N.
+export function continueRowSelection(cont, max = 6, now = Date.now()) {
+  const out = [];
+  const seen = new Set();
+  const take = (x) => {
+    if (x && !seen.has(x.item.id) && out.length < max) { seen.add(x.item.id); out.push(x); }
+  };
+  const byRating = (a, b) => ((b.lastRating ?? -1) - (a.lastRating ?? -1)) || String(b.lastWatchedAt || '').localeCompare(String(a.lastWatchedAt || ''));
+  const dated = (cont || []).filter(x => x.lastWatchedAt);
+  const undated = (cont || []).filter(x => !x.lastWatchedAt);
+  dated.slice(0, 3).forEach(take);
+  [...undated].sort(byRating).slice(0, 2).forEach(take);
+  cont.filter(x => {
+    const t = Date.parse(x.lastWatchedAt || '');
+    return Number.isFinite(t) && Math.floor((now - t) / 86400000) > 14;
+  }).sort(byRating).slice(0, 2).forEach(take);
+  (cont || []).forEach(take);
+  return out;
+}
+
 export function tonightBuckets(state) {
   const lib = state?.library || [];
   const metrics = state?.metrics || [];

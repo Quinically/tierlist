@@ -3,7 +3,7 @@ import { getState, saveSoon } from './store.js';
 import { itemOverall, pillarShares, effectiveOverall, effectiveShares, focusCap, givenOverall } from './scoring.js';
 import { escapeHTML, normTitle, statusLabel, setViewRefresh, searchHaystack, searchSnippet, STATUSES } from './util.js';
 import { nextUnwatched, episodeProgress, episodeCode } from './episodes.js';
-import { tonightBuckets, heroContinueCandidate } from './tonight.js';
+import { tonightBuckets, heroContinueCandidate, continueRowSelection } from './tonight.js';
 
 const view = { type: 'all', status: 'all', sort: 'added', query: '', tag: 'all', era: 'all', genre: '', group: 'none', density: 'm', nextOnly: false, tagMode: false, selected: new Set() };
 let handoffStatusOnly = false;
@@ -233,7 +233,7 @@ function tonightHTML(s) {
   // the top 4 first made fresh/loved shows invisible whenever 5+ are active.
   const heroCand = heroContinueCandidate(b);
   const preHeroEntry = heroCand?.entry || null;
-  for (const x of b.continue.slice(0, 6)) { // row cap only; hero selection uses the full pool
+  for (const x of continueRowSelection(b.continue)) { // reserved slots; hero selection uses the full pool
     push('Continue', x.item, `${episodeCode(x.next)} next`, continueReason(x), 'data-recap="1"', { lastWatchedAt: x.lastWatchedAt, lastRating: x.lastRating });
   }
   for (const it of b.start.slice(0, 4)) {
