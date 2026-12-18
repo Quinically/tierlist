@@ -165,7 +165,14 @@ export function formatGiven(n) {
 // pillar shares for THIS title only; custom falls back to the global shares.
 export function effectiveShares(item, state) {
   const id = item?.presetId;
-  if (id && id !== 'custom' && PILLAR_PRESETS[id]) {
+  if (id === 'custom') {
+    const c = state?.pillarSharesCustom || {};
+    const l = +c.love, cr = +c.craft, m = +c.meaning;
+    const sum = l + cr + m;
+    if ([l, cr, m].every(Number.isFinite) && sum > 0) return { love: l / sum, craft: cr / sum, meaning: m / sum };
+    return pillarShares(state);
+  }
+  if (id && PILLAR_PRESETS[id]) {
     const p = PILLAR_PRESETS[id];
     return { love: p.love / 100, craft: p.craft / 100, meaning: p.meaning / 100 };
   }

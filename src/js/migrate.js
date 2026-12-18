@@ -296,7 +296,7 @@ export function normalizeItem(raw) {
   it.focusMetrics = Array.isArray(it.focusMetrics)
     ? [...new Set(it.focusMetrics.filter(x => typeof x === 'string' && x))].slice(0, 14)
     : [];
-  it.presetId = ['balanced', 'critics', 'heart', 'meaning'].includes(it.presetId) ? it.presetId : '';
+  it.presetId = ['balanced', 'critics', 'heart', 'meaning', 'custom'].includes(it.presetId) ? it.presetId : '';
   it.dropReason = typeof it.dropReason === 'string' ? it.dropReason.slice(0, 240) : '';
   delete it.cast; // people credits removed entirely (owner call) — display + fetch gone
   it.tmdbVote = Number.isFinite(+it.tmdbVote) && it.tmdbVote !== null && it.tmdbVote !== '' && it.tmdbVote !== undefined ? +it.tmdbVote : null;

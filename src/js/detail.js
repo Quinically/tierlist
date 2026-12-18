@@ -333,6 +333,7 @@ function detailHTML(item, s) {
             <select id="fPreset">
               <option value="" ${!item.presetId ? 'selected' : ''}>Use global (${escapeHTML(PILLAR_PRESETS[s.pillarPreset]?.label || 'Balanced')})</option>
               ${['balanced', 'heart', 'critics', 'meaning'].map(id => `<option value="${id}" ${item.presetId === id ? 'selected' : ''}>${escapeHTML(PILLAR_PRESETS[id].label)}</option>`).join('')}
+              <option value="custom" ${item.presetId === 'custom' ? 'selected' : ''}>Custom (your Settings sliders)</option>
             </select>
           </div>
         </div>
@@ -412,6 +413,7 @@ function detailHTML(item, s) {
         </div>
 
         <h3 style="margin-top:20px">Tags</h3>
+        <p class="you-meta export-note">Your own labels for this title (different from Focus chips above) — click to toggle. The number counts titles using that tag. Type below to create a new one.</p>
         <div class="tag-chips" id="tagChips">${tagChipsHTML(item, s)}</div>
         <div class="tag-add">
           <input id="tagNew" type="text" maxlength="32" placeholder="Filter tags — or type a new one + Enter" autocomplete="off" aria-label="Filter tags, or new tag name" />

@@ -11,15 +11,30 @@ Not a streaming app — it tracks what you've watched and what you thought of it
 
 A demo library (well-known public titles with real TMDB poster art and demo scores — not anyone's real watchlist):
 
-<img src="screenshots/v2/wall.png" width="880" alt="Library poster wall with eras, statuses, tags and the Up next queue">
+<img src="screenshots/v3/wall.png" width="880" alt="Library poster wall: Tonight's hero pick above the poster grid">
 
-<img src="screenshots/v2/detail.png" width="880" alt="Title details: serif Overall with pillar scores, metric scores, one-liner, review and tags">
+<img src="screenshots/v3/detail.png" width="880" alt="Title details: Measured score capped by a focus metric beside the Given gut score, focus chips, tags and flags">
 
-<p><img src="screenshots/v2/ranks.png" width="435" alt="Ranks on the Overall scale, S to F tiers"> <img src="screenshots/v2/ranks-emotional.png" width="435" alt="Ranks on the Emotional scale — the same library tiered differently"></p>
+<p><img src="screenshots/v3/ranks.png" width="435" alt="Ranks on the Overall scale, S to F tiers"> <img src="screenshots/v3/play.png" width="435" alt="Play: the Séance blind poster trial"></p>
 
-<img src="screenshots/v2/enrich.png" width="880" alt="Enrichment setup asking one metric question at a time, with live Overall">
+<img src="screenshots/v3/enrich.png" width="880" alt="Enrichment setup asking one metric question at a time, with live Overall">
 
-<p><img src="screenshots/v2/you.png" width="435" alt="Your stats: era drift, love vs craft, coverage and top rated"> <img src="screenshots/v2/settings.png" width="435" alt="Settings: data file, privacy export toggles and scoring presets"></p>
+<p><img src="screenshots/v3/you.png" width="435" alt="Your stats: Taste DNA genre affinity bars and fingerprint"> <img src="screenshots/v3/settings.png" width="435" alt="Settings: privacy export toggles (reviews, one-liners, unclean, scores, episodes) that never include API keys"></p>
+
+## What's new in 0.4.0
+
+Everything below is new since 0.3.0 (several items arrived across the 0.3.x loop — they’re introduced together here):
+
+- **Given vs Measured scores.** Every title now carries two overalls, always labelled in words: **Your system** (Measured — computed from your 14 metrics under the active preset) and **Given** (your own gut overall, e.g. “just shy of 10” — editable in details and in the c Docket). They’re allowed to disagree; Your stats’ marked-vs-calculated gaps now use them live.
+- **Focus & preset per title** (Detail → Focus & preset). Tick the metrics that *define* a title and Measured is capped at the lowest focus score + 2 — a romance-focused anime with Romance at 4 can’t measure above 6 however perfect everything else is. Pick a per-title preset (Balanced/Heart/Critics/Meaning-led/**Custom** from your Settings sliders) instead of the global one. “Suggest from genres” proposes focus metrics from the title’s genres; with an OpenRouter key saved, “Suggest with AI” does the same from scores — either way every suggestion is just chips you can untick.
+- **Tonight, rebuilt as a decision.** One hero pick (freshest-rated recent Continue within 14 days, then undated highly-rated, then stale-but-loved, then Start/One-sitting) with its reason and runtime, above a deduped row with reserved slots for undated/stale runners-up. **Quit & record** lives on watched episode rows: quit in place with an optional reason, the receipt (“Dropped after S01E03 — pacing”) persists by the title, stays searchable, and the title never resurfaces in Tonight or Up Next again.
+- **Marginalia search.** Wall search now matches your episode titles and episode notes too, and a hit in your own writing shows the matched line on the card, highlighted. Clicking the result lands on that exact episode with its note expanded.
+- **Taste DNA, redesigned.** The Nuvio-style donut is gone (its geometry lied for multi-genre titles). Genre affinity is now bars: share of watched titles *and* how highly you rate each genre, click through to the filtered wall. Fingerprint panel: decade pillar profiles, most-divisive titles, preset flips, blind spots (click through to your unstarted titles there).
+- **Wrapped + AI.** Coverage-honest year narrative (years only from dated finishes, coverage printed) with a sharper deterministic text. With your own OpenRouter key in Settings, “Write it with AI” narrates from the same stripped stats — the button simply doesn’t exist without a key. Key-free path: copy the taste-digest prompt for a local agent — see [docs/ai-wrapped.md](docs/ai-wrapped.md) and the **`tierlist-wrapped`** skill.
+- **Play** (key `4`): **The Séance** (daily blind poster trial for the memory lane — guess foggy/forgot/scored, desaturated art sharpening on reveal; guesses never write to the file) and **The c Docket** (rule on every conflicted cell: set a number, keep `c` on purpose, or blank-reviewed — pillar split shown behind each `c`).
+- **Privacy exports, completed.** Besides Reviews / One-liners / Unclean titles, exports can now exclude **Scores** (metrics, Given, external ratings) and **Episodes & frames** entirely. Downloaded exports **never** carry API keys — including legacy top-level key spellings found by audit and now purged on load. Settings carries linked mini-guides for getting TMDB/MDBList/TVDB/OpenRouter keys.
+- **Fetching is incremental.** Stats view never fetches. Episode guides only fetch incomplete seasons (complete seasons at known counts are never refetched; explicit Refresh forces), merges preserve your ticks/scores/notes, and a stale-guide monthly revalidation discovers grown seasons.
+- **Dropped on purpose:** Compare-with-friends and the Preset Gauntlet game were built, judged, and removed (overlap too rare to mean anything; a quiz about a setting you may not care about). The donut is gone. If it needs a tutorial, it didn’t ship.
 
 ## Running it
 
@@ -110,7 +125,7 @@ Keys: `/` search · `1`–`5` views · `a` add a title · `Esc` close · arrows 
 
 The wall’s **Tonight** strip is one deduped row across Continue (stalest next episode first), Start, One sitting (by runtime), Almost scored (≤2 questions left), and Rewatch from memory — so picking something tonight is a look, not a browse.
 
-**Play** (key `4`) is a small arcade over your own data, guesses never written to the file: **The Séance** deals five blind posters a day — call whether each is foggy, forgotten, or scored by you, guess its score, then the reveal sharpens it (the memory lane becomes the game, never scored by it); **The c Docket** puts every conflicted metric cell on trial (set a number, keep `c` on purpose, or blank-reviewed); **Preset Gauntlet** asks which scoring philosophy inflates a title most, then shows all four preset Overalls.
+**Play** (key `4`) is a small arcade over your own data, guesses never written to the file: **The Séance** deals five blind posters a day — call whether each is foggy, forgotten, or scored by you, guess its score, then the reveal sharpens it (the memory lane becomes the game, never scored by it); **The c Docket** puts every conflicted metric cell on trial (set a number, keep `c` on purpose, or blank-reviewed).
 
 **Wrapped** is coverage-honest: a year is only claimed from dated finishes, with the coverage printed beside it. With your own OpenRouter key in Settings (optional), “Write it with AI” narrates it from a privacy-stripped digest (no keys, no reviews/one-liners by default); without a key the built-in offline text works. The same digest can be copied as a prompt for a local AI agent — see [docs/ai-wrapped.md](docs/ai-wrapped.md) and the **`tierlist-wrapped`** skill in `.opencode/skills/tierlist-wrapped/`. Series details gain a **Catch-up recap** (recently watched, your top/bottom episodes, up next) in the Episodes band.
 

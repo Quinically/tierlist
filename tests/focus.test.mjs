@@ -38,6 +38,13 @@ test('per-title preset changes measured shares; global used otherwise', () => {
   assert.deepEqual(effectiveShares({ scores: {} }, state), { love: 0.5, craft: 0.3, meaning: 0.2 });
 });
 
+test('per-title custom preset uses the global custom slider shares', () => {
+  const custom = { pillarPreset: 'balanced', pillarSharesCustom: { love: 70, craft: 20, meaning: 10 }, metrics };
+  const item = { scores: { enjoyment: 10, story: 2, impact: 2 }, presetId: 'custom' };
+  assert.deepEqual(effectiveShares(item, custom), { love: 0.7, craft: 0.2, meaning: 0.1 });
+  assert.equal(effectiveOverall(item, metrics, custom), 7.6); // 10*.7 + 2*.2 + 2*.1
+});
+
 test('focus suggestions: genre heuristic and AI-name validation', () => {
   const item = { genres: ['Romance', 'Drama'], category: 'live-action movie' };
   assert.deepEqual(suggestFocusMetrics(item, metrics), ['romance']);
