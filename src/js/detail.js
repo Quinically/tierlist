@@ -359,12 +359,12 @@ function detailHTML(item, s) {
             </select>
           </div>
         </div>
-        <div class="field-row quit-row">
+        ${item.type !== 'tv' ? `<div class="field-row quit-row">
           <div class="field">
             <label>Quit this title</label>
-            ${item.type !== 'tv' ? '<button type="button" class="btn btn-soft btn-sm" id="quitToggle">Quit &amp; record why…</button>' : ''}
+            <button type="button" class="btn btn-soft btn-sm" id="quitToggle">Quit &amp; record why…</button>
           </div>
-        </div>
+        </div>` : ''}
         <div class="quit-form" id="quitForm" hidden>
           <input id="quitReason" type="text" maxlength="240" placeholder="Dropped after S01E03 — pacing broke it" autocomplete="off" aria-label="Why are you quitting this title?" />
           <button type="button" class="btn btn-soft btn-sm" id="quitSave">Record quit</button>

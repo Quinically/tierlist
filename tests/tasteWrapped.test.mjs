@@ -170,6 +170,19 @@ test('continue row selection reserves undated and stale-loved slots', () => {
   assert.deepEqual(sel.slice(0, 3), ['d1', 'd2', 'd3']);
 });
 
+test('continue row fill: highest-rated remaining wins the last slot over a dated 5', () => {
+  const now = Date.parse('2026-12-17T12:00:00');
+  const e = (id, daysAgo, lastRating) => ({
+    item: { id }, lastWatchedAt: daysAgo === null ? '' : new Date(now - daysAgo * 86400000).toISOString().slice(0, 10), lastRating,
+  });
+  const cont = [e('d1', 1, 5), e('d2', 2, 5), e('d3', 3, 5), e('d4', 4, 5), e('d5', 5, 5), e('d6', 6, 5), e('u1', null, 9), e('u2', null, 9), e('s9', 40, 9)];
+  const sel = continueRowSelection(cont, 6, now).map(x => x.item.id);
+  assert.equal(sel.length, 6);
+  assert.ok(sel.includes('u1') && sel.includes('s9'));
+  assert.ok(sel.includes('u2') || sel.includes('d4')); // second undated 9 takes the fill slot over dated 5s
+  assert.ok(sel.includes('u2')); // rating-aware fill: u2 (9) beats d4 (5)
+});
+
 test('wrapped narrative names the love-vs-craft split, not just counts', () => {
   const w = buildWrapped(state);
   const text = wrappedNarrative(w);

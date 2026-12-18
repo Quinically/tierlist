@@ -59,7 +59,9 @@ export function continueRowSelection(cont, max = 6, now = Date.now()) {
     const t = Date.parse(x.lastWatchedAt || '');
     return Number.isFinite(t) && Math.floor((now - t) / 86400000) > 14;
   }).sort(byRating).slice(0, 1).forEach(take);
-  (cont || []).forEach(take);
+  // Fill by rating, not date order: a second undated/stale 9 beats the
+  // fourth dated 5 for the last slot.
+  [...(cont || [])].filter(x => !seen.has(x.item.id)).sort(byRating).forEach(take);
   return out;
 }
 
