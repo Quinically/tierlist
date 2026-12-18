@@ -1,6 +1,6 @@
 // app.js — boot, routing, global keys. Views render into #main.
 import * as store from './store.js';
-import { renderWall, bindWall, setQuery, currentView, initWallPrefs, persistWallPrefs, resetWallPrefs } from './wall.js';
+import { renderWall, bindWall, setQuery, currentView, initWallPrefs, persistWallPrefs, resetWallPrefs, clearHandoffStatusOnly } from './wall.js';
 import { escapeHTML, STATUSES, statusLabel, debounce } from './util.js';
 import { renderYou, bindYou } from './you.js';
 import { renderRanks, bindRanks } from './ranksView.js';
@@ -105,7 +105,9 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest?.('[data-sidekind]');
   if (!b) return;
   const v = currentView();
+  const inp0 = document.getElementById('searchInput'); if (inp0) setQuery(inp0.value); applySearch.cancel();
   const kind = b.dataset.sidekind;
+  if (kind === 'status') clearHandoffStatusOnly();
   v[kind] = v[kind] === b.dataset.sidevalue ? 'all' : b.dataset.sidevalue;
   persistWallPrefs();
   if (location.hash !== '#/wall') location.hash = '#/wall';
@@ -229,7 +231,7 @@ bindAddTitle({
 });
 document.getElementById('addTitleBtn').addEventListener('click', openAddTitle);
 
-window.addEventListener('hashchange', () => { applySearch.cancel(); renderMain(); });
+window.addEventListener('hashchange', () => { const inp = document.getElementById('searchInput'); if (inp) setQuery(inp.value); applySearch.cancel(); renderMain(); });
 
 document.getElementById('scrim').addEventListener('click', closeDetail);
 document.getElementById('offlineReload').addEventListener('click', () => location.reload());
