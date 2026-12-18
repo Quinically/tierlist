@@ -402,7 +402,7 @@ function showTitleMenu(x, y, item, source, onOpen, invoker) {
   const onDocClick = (e) => { if (menu && !menu.contains(e.target)) closeTitleMenu(false); };
   const onDocMenu = (e) => { if (menu && !menu.contains(e.target)) closeTitleMenu(false); };
   const onResize = () => closeTitleMenu(false);
-  const onScroll = () => closeTitleMenu(false);
+  const onScroll = (e) => { if (e.target !== menu && !menu.contains(e.target)) closeTitleMenu(false); };
   const onHash = () => closeTitleMenu(false);
   const onFocusIn = (e) => { if (menu && !menu.contains(e.target)) closeTitleMenu(false); };
   document.addEventListener('click', onDocClick, true);
@@ -426,8 +426,10 @@ function showTitleMenu(x, y, item, source, onOpen, invoker) {
     inv?.focus?.();
     it?.action?.();
     if (document.activeElement === document.body) {
-      const t = document.querySelector(`.card[data-id="${CSS.escape(item.id)}"]`) || document.querySelector(`[data-upnext="${CSS.escape(item.id)}"]`);
-      t?.focus?.();
+      const t = inv?.matches?.('[data-upnext]')
+        ? document.querySelector(`[data-upnext="${CSS.escape(item.id)}"]`)
+        : document.querySelector(`.card[data-id="${CSS.escape(item.id)}"]`);
+      (t || document.querySelector(`[data-upnext="${CSS.escape(item.id)}"]`))?.focus?.();
     }
   }));
   menu.addEventListener('keydown', (e) => {
@@ -459,8 +461,9 @@ export function renderWall() {
     return ovs.length ? (ovs.reduce((a, b) => a + b, 0) / ovs.length).toFixed(1) : '—';
   })();
   const visible = sortItems(items.filter(matches));
+  const dismissedTonight = loadDismissed();
   const queue = items
-    .filter(i => !(s.cleanMode !== false && i.hideInClean) && i.status !== 'dropped' && (i.watchNext || (i.status === 'planning' && i.priority != null) || (i.type === 'tv' && i.status === 'watching' && nextUnwatched(i))))
+    .filter(i => !dismissedTonight.has(i.id) && !(s.cleanMode !== false && i.hideInClean) && i.status !== 'dropped' && (i.watchNext || (i.status === 'planning' && i.priority != null) || (i.type === 'tv' && i.status === 'watching' && nextUnwatched(i))))
     .sort((a, b) => ((a.priority ?? 99) - (b.priority ?? 99)) || ((b.addedAt || 0) - (a.addedAt || 0)));
   const hidden = items.length - visible.length;
   const tonightSuppressed = !!(view.genre || view.status !== 'all' || view.type !== 'all' || view.tag !== 'all' || view.era !== 'all' || view.nextOnly);
@@ -716,8 +719,9 @@ export function bindWall(root, { onOpen }) {
     });
     b.addEventListener('contextmenu', (e) => {
       e.preventDefault();
+      e.stopPropagation();
       const it = getState().library.find(x => x.id === b.dataset.upnext);
-      if (it) showTitleMenu(e.clientX, e.clientY, it, 'tonight', onOpen, b);
+      if (it) showTitleMenu(e.clientX, e.clientY, it, b.closest('.tonight') ? 'tonight' : 'wall', onOpen, b);
     });
   });
   root.querySelector('[data-clear-genre]')?.addEventListener('click', () => { view.genre = ''; if (handoffStatusOnly) { view.status = getState().wallPrefs?.status || 'all'; handoffStatusOnly = false; } persistWallPrefs(); refresh(); });

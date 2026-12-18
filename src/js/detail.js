@@ -146,6 +146,7 @@ export function openDetail(itemId, onChange, orderOverride) {
   // no rAF: deterministic in throttled/occluded tabs (rAF can stall there)
   void drawer.offsetWidth;
   delete drawer.dataset.quitAfter;
+  delete drawer.dataset.stagedQuit;
   delete drawer.dataset.openRecap;
   try { if (sessionStorage.getItem('tierlist.openRecap') === itemId) { drawer.dataset.openRecap = '1'; sessionStorage.removeItem('tierlist.openRecap'); } } catch { /* private mode */ }
   drawer.classList.add('open');
