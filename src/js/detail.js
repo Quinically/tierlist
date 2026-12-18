@@ -960,7 +960,7 @@ function bindEpisodes(band, item, s, save) {
       return fetchAllSeasonEpisodes(item, s);
     })()
       .then((n) => { if (n) { save(); renderList(); applyLanding(); } })
-      .catch((err) => { nextLine.textContent = `Couldn’t load episodes (${err.message}).`; });
+      .catch((err) => { if (!episodeList(item).some(e => e.title)) nextLine.textContent = `Couldn’t load episodes (${err.message}).`; });
   }
   return { renderList, applyLanding };
 }
@@ -1327,6 +1327,19 @@ function bindDetail(drawer, item, s, onChange) {
     epView?.renderList();
     syncHeaderNext();
   });
+  // Arrived from a wall/Tonight right-click Quit: open the form pre-staged
+  // to the episode that was being judged when the menu was used.
+  try {
+    const rawQ = sessionStorage.getItem('tierlist.openQuit');
+    if (rawQ) {
+      const q = JSON.parse(rawQ);
+      if (q && q.id === item.id) {
+        sessionStorage.removeItem('tierlist.openQuit');
+        toggleQuitForm();
+        if (q.code) drawer.dataset.quitAfter = q.code;
+      }
+    }
+  } catch { /* private mode / stale handoff */ }
   bindField('#fMemory', el => {
     const v = parseFloat(el.value);
     item.memoryEnjoyment = Number.isFinite(v) ? Math.round(Math.max(0, Math.min(10, v)) * 10) / 10 : null;

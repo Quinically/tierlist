@@ -1,8 +1,8 @@
 // wall.js — the poster wall. Posters first, your numbers on top.
 import { getState, saveSoon } from './store.js';
 import { itemOverall, pillarShares, effectiveOverall, effectiveShares, focusCap, givenOverall } from './scoring.js';
-import { escapeHTML, normTitle, statusLabel, setViewRefresh, searchHaystack, searchSnippet, STATUSES } from './util.js';
-import { nextUnwatched, episodeProgress, episodeCode } from './episodes.js';
+import { escapeHTML, normTitle, statusLabel, setViewRefresh, fireViewRefresh, searchHaystack, searchSnippet, STATUSES } from './util.js';
+import { nextUnwatched, episodeProgress, episodeCode, setEpisodeWatched, episodeList } from './episodes.js';
 import { tonightBuckets, heroContinueCandidate, continueRowSelection } from './tonight.js';
 
 const view = { type: 'all', status: 'all', sort: 'added', query: '', tag: 'all', era: 'all', genre: '', group: 'none', density: 'm', nextOnly: false, tagMode: false, selected: new Set() };
@@ -197,7 +197,7 @@ function tonightItemHTML(it, sub = '', titleText = '', attrs = '') {
 function tonightHTML(s) {
   if (view.genre || view.status !== 'all' || view.type !== 'all' || view.tag !== 'all' || view.era !== 'all' || view.nextOnly) return ''; // a filtered wall shows no global pick
   const vis = s.cleanMode !== false ? { ...s, library: (s.library || []).filter(i => !i.hideInClean) } : s;
-  const b = tonightBuckets(vis);
+  const b = tonightBuckets(vis, { dismissedIds: loadDismissed() });
   // One hero pick with its reason, then a deduped row of the rest.
   // Bucket priority: Continue > Start > One sitting > Almost scored > Rewatch.
   const seen = new Set();
@@ -294,6 +294,128 @@ function tonightHTML(s) {
   </article>`;
   const rowHTML = picks.filter(pk => pk !== hero && pk.item.id !== hero.item.id).map(pk => tonightItemHTML(pk.item, `${pk.label || pk.bucket} · ${pk.sub}`, `${pk.item.title} — ${pk.label || pk.bucket}: ${pk.sub}`, pk.attrs)).join('');
   return `<section class="upnext tonight" aria-label="Tonight"><div class="wall-group-head"><h2>Tonight</h2><span class="meta">pick one, watch one</span></div>${heroHTML}${rowHTML ? `<div class="upnext-row">${rowHTML}</div>` : ''}</section>`;
+}
+
+// ---- right-click title menu (quick verdicts; details stays one click away)
+const DISMISS_KEY = 'tierlist.tonight.dismissed';
+function loadDismissed() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DISMISS_KEY) || 'null');
+    if (d && d.date === new Date().toISOString().slice(0, 10) && Array.isArray(d.ids)) return new Set(d.ids);
+  } catch { /* private mode */ }
+  return new Set();
+}
+function saveDismissed(set) {
+  try { localStorage.setItem(DISMISS_KEY, JSON.stringify({ date: new Date().toISOString().slice(0, 10), ids: [...set] })); } catch { /* private mode */ }
+}
+let ctxMenuEl = null, ctxInvoker = null, ctxCleanup = null;
+function closeTitleMenu(refocus = true) {
+  if (ctxCleanup) { ctxCleanup(); ctxCleanup = null; }
+  ctxMenuEl?.remove();
+  ctxMenuEl = null;
+  if (refocus) ctxInvoker?.focus?.();
+  ctxInvoker = null;
+}
+function showTitleMenu(x, y, item, source, onOpen, invoker) {
+  closeTitleMenu(false);
+  const nx = item.type === 'tv' ? nextUnwatched(item) : null;
+  const items = [];
+  const push = (label, action, opts = {}) => items.push({ label, action, ...opts });
+  if (source === 'tonight' && item.type === 'tv' && nx) {
+    push('Catch-up recap', () => {
+      try { sessionStorage.setItem('tierlist.openRecap', item.id); } catch { /* private mode */ }
+      onOpen(item.id);
+    }, { hint: episodeCode(nx) });
+  } else {
+    push('Open details', () => onOpen(item.id));
+  }
+  if (nx) {
+    push(`Mark ${episodeCode(nx)} watched`, () => {
+      setEpisodeWatched(item, nx.season, nx.number, true);
+      saveSoon();
+      fireViewRefresh();
+    }, { hint: 'quick tick' });
+  }
+  if (source === 'tonight') {
+    push('Remove from Tonight (today)', () => {
+      const d = loadDismissed();
+      d.add(item.id);
+      saveDismissed(d);
+      fireViewRefresh();
+    });
+  }
+  push(item.watchNext ? 'Watch next: on' : 'Add to Watch next', () => {
+    item.watchNext = !item.watchNext;
+    saveSoon();
+    document.dispatchEvent(new CustomEvent('tl-paint-sidebar'));
+    fireViewRefresh();
+  }, { checked: !!item.watchNext });
+  push(`Status: ${statusLabel(item.status) || item.status} ↻`, () => {
+    const i = STATUSES.findIndex(st => st.v === item.status);
+    item.status = STATUSES[(i + 1) % STATUSES.length].v;
+    if (item.status === 'dropped') item.watchNext = false;
+    saveSoon();
+    document.dispatchEvent(new CustomEvent('tl-paint-sidebar'));
+    fireViewRefresh();
+  }, { hint: 'cycle' });
+  push(item.hideInClean ? 'Show in Clean view' : 'Hide in Clean view', () => {
+    item.hideInClean = !item.hideInClean;
+    saveSoon();
+    fireViewRefresh();
+  }, { checked: !!item.hideInClean });
+  push('Quit & record…', () => {
+    const watchedEps = episodeList(item).filter(e => e.watched)
+      .sort((a, b) => String(b.watchedAt || '').localeCompare(String(a.watchedAt || '')) || (b.season - a.season) || (b.number - a.number));
+    const code = watchedEps[0] ? episodeCode(watchedEps[0]) : '';
+    try { sessionStorage.setItem('tierlist.openQuit', JSON.stringify({ id: item.id, code })); } catch { /* private mode */ }
+    onOpen(item.id);
+  }, { danger: true });
+
+  const menu = document.createElement('div');
+  menu.className = 'context-menu';
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', `Actions for ${item.title}`);
+  menu.innerHTML = items.map((it, i) => `
+    ${it.danger ? '<div class="ctx-sep" aria-hidden="true"></div>' : ''}
+    <button type="button" class="ctx-item${it.danger ? ' is-danger' : ''}" role="menuitem" data-ctx-index="${i}" aria-checked="${it.checked ? 'true' : 'false'}">
+      <span class="ctx-check" aria-hidden="true">${it.checked ? '✓' : ''}</span>
+      <span class="ctx-label">${escapeHTML(it.label)}</span>
+      ${it.hint ? `<span class="ctx-hint">${escapeHTML(it.hint)}</span>` : ''}
+    </button>`).join('');
+  document.body.appendChild(menu);
+  const mw = menu.offsetWidth, mh = menu.offsetHeight;
+  menu.style.left = `${Math.max(8, Math.min(x, innerWidth - mw - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(y, innerHeight - mh - 8))}px`;
+  ctxMenuEl = menu;
+  ctxInvoker = invoker || null;
+
+  const onDocClick = (e) => { if (menu && !menu.contains(e.target)) closeTitleMenu(false); };
+  const onDocMenu = (e) => { if (menu && !menu.contains(e.target)) closeTitleMenu(false); };
+  const onResize = () => closeTitleMenu(false);
+  document.addEventListener('click', onDocClick, true);
+  document.addEventListener('contextmenu', onDocMenu, true);
+  window.addEventListener('resize', onResize);
+  ctxCleanup = () => {
+    document.removeEventListener('click', onDocClick, true);
+    document.removeEventListener('contextmenu', onDocMenu, true);
+    window.removeEventListener('resize', onResize);
+  };
+  menu.querySelectorAll('[data-ctx-index]').forEach(btn => btn.addEventListener('click', () => {
+    const it = items[+btn.dataset.ctxIndex];
+    closeTitleMenu(false);
+    it?.action?.();
+  }));
+  menu.addEventListener('keydown', (e) => {
+    const btns = [...menu.querySelectorAll('[data-ctx-index]')];
+    const idx = btns.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); closeTitleMenu(true); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = btns[(idx + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length];
+      next?.focus();
+    }
+  });
+  menu.querySelector('[data-ctx-index]')?.focus();
 }
 
 export function renderWall() {
@@ -543,6 +665,11 @@ export function bindWall(root, { onOpen }) {
     }
     onOpen(card.dataset.id);
   }));
+  root.querySelectorAll('.card').forEach(card => card.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const it = getState().library.find(x => x.id === card.dataset.id);
+    if (it) showTitleMenu(e.clientX, e.clientY, it, 'wall', onOpen, card);
+  }));
 
   if (root._quickKey) root.removeEventListener('keydown', root._quickKey);
   root._quickKey = (e) => {
@@ -551,10 +678,17 @@ export function bindWall(root, { onOpen }) {
   };
   root.addEventListener('keydown', root._quickKey);
 
-  root.querySelectorAll('[data-upnext]').forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.recap) { try { sessionStorage.setItem('tierlist.openRecap', b.dataset.upnext); } catch { /* private mode */ } }
-    onOpen(b.dataset.upnext);
-  }));
+  root.querySelectorAll('[data-upnext]').forEach(b => {
+    b.addEventListener('click', () => {
+      if (b.dataset.recap) { try { sessionStorage.setItem('tierlist.openRecap', b.dataset.upnext); } catch { /* private mode */ } }
+      onOpen(b.dataset.upnext);
+    });
+    b.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const it = getState().library.find(x => x.id === b.dataset.upnext);
+      if (it) showTitleMenu(e.clientX, e.clientY, it, 'tonight', onOpen, b);
+    });
+  });
   root.querySelector('[data-clear-genre]')?.addEventListener('click', () => { view.genre = ''; if (handoffStatusOnly) { view.status = getState().wallPrefs?.status || 'all'; handoffStatusOnly = false; } persistWallPrefs(); refresh(); });
 
   // Spatial keyboard navigation across the poster grid.

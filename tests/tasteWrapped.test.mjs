@@ -183,6 +183,12 @@ test('continue row fill: highest-rated remaining wins the last slot over a dated
   assert.ok(sel.includes('u2')); // rating-aware fill: u2 (9) beats d4 (5)
 });
 
+test('tonight dismissed ids are excluded from every bucket', () => {
+  const b = tonightBuckets(state, { dismissedIds: ['e'] });
+  assert.ok(!b.continue.some(x => x.item.id === 'e'));
+  assert.ok(!b.finishSoon.some(x => x.item.id === 'e'));
+});
+
 test('wrapped narrative names the love-vs-craft split, not just counts', () => {
   const w = buildWrapped(state);
   const text = wrappedNarrative(w);

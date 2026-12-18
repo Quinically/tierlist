@@ -65,8 +65,9 @@ export function continueRowSelection(cont, max = 6, now = Date.now()) {
   return out;
 }
 
-export function tonightBuckets(state) {
-  const lib = state?.library || [];
+export function tonightBuckets(state, { dismissedIds = [] } = {}) {
+  const dismissed = new Set(dismissedIds);
+  const lib = (state?.library || []).filter(i => !dismissed.has(i.id));
   const metrics = state?.metrics || [];
   const isMemory = (i) => !!(i.foggy || i.forgot);
   // Each helper sorts/scans internally — compute once per title per render.
