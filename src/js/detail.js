@@ -1294,7 +1294,6 @@ function bindDetail(drawer, item, s, onChange) {
     }
   };
   drawer.querySelector('#quitToggle')?.addEventListener('click', toggleQuitForm);
-  drawer.querySelector('#quitToggleEp')?.addEventListener('click', toggleQuitForm);
   drawer.querySelector('#quitSave')?.addEventListener('click', () => {
     const reason = (drawer.querySelector('#quitReason')?.value || '').trim();
     // Receipt anchors on the episode being judged (Quit here sets
