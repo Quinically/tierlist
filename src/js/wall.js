@@ -426,10 +426,9 @@ function showTitleMenu(x, y, item, source, onOpen, invoker) {
     inv?.focus?.();
     it?.action?.();
     if (document.activeElement === document.body) {
-      const t = inv?.matches?.('[data-upnext]')
-        ? document.querySelector(`[data-upnext="${CSS.escape(item.id)}"]`)
-        : document.querySelector(`.card[data-id="${CSS.escape(item.id)}"]`);
-      (t || document.querySelector(`[data-upnext="${CSS.escape(item.id)}"]`))?.focus?.();
+      const byUpnext = document.querySelector(`[data-upnext="${CSS.escape(item.id)}"]`);
+      const byCard = document.querySelector(`.card[data-id="${CSS.escape(item.id)}"]`);
+      (inv?.matches?.('[data-upnext]') ? (byUpnext || byCard) : (byCard || byUpnext))?.focus?.();
     }
   }));
   menu.addEventListener('keydown', (e) => {
