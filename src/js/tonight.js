@@ -54,11 +54,11 @@ export function continueRowSelection(cont, max = 6, now = Date.now()) {
   const dated = (cont || []).filter(x => Number.isFinite(Date.parse(x.lastWatchedAt || '')));
   const undated = (cont || []).filter(x => !Number.isFinite(Date.parse(x.lastWatchedAt || '')));
   dated.slice(0, 3).forEach(take);
-  [...undated].sort(byRating).slice(0, 2).forEach(take);
+  [...undated].sort(byRating).slice(0, 1).forEach(take);
   cont.filter(x => {
     const t = Date.parse(x.lastWatchedAt || '');
     return Number.isFinite(t) && Math.floor((now - t) / 86400000) > 14;
-  }).sort(byRating).slice(0, 2).forEach(take);
+  }).sort(byRating).slice(0, 1).forEach(take);
   (cont || []).forEach(take);
   return out;
 }

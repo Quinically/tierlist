@@ -227,7 +227,7 @@ function capLinesFor(item, s) {
   const vals = (item.focusMetrics || []).filter(id => knownIds.has(id))
       .map(id => {
         const raw = item.scores?.[id];
-        const v = (raw === null || raw === undefined || raw === '' || (typeof raw === 'string' && /^c$/i.test(raw)) || !Number.isFinite(+raw)) ? null : +raw;
+        const v = (raw === null || raw === undefined || (typeof raw === 'string' && (!raw.trim() || /^c$/i.test(raw))) || !Number.isFinite(+raw)) ? null : +raw;
         return { name: s.metrics.find(m => m.id === id)?.name || '', v };
       })
       .filter(x => x.v !== null);
@@ -284,7 +284,7 @@ function detailHTML(item, s) {
         <div class="detail-runtime">${[
           item.runtimeMinutes ? `${item.runtimeMinutes} min` : '',
           regularSeasons(item).length ? `${regularSeasons(item).length} season${regularSeasons(item).length === 1 ? '' : 's'} · ${regularSeasons(item).reduce((a, x) => a + (+x.episodeCount || 0), 0)} episodes` : '',
-          item.status !== 'dropped' && item.nextEpisode ? `Next ${episodeCode(item.nextEpisode)}${item.nextEpisode.airDate ? ` · ${escapeHTML(item.nextEpisode.airDate)}` : ''}` : '',
+          item.status !== 'dropped' && item.nextEpisode ? `<span id="hdNext">Next ${episodeCode(item.nextEpisode)}${item.nextEpisode.airDate ? ` · ${escapeHTML(item.nextEpisode.airDate)}` : ''}</span>` : '',
         ].filter(Boolean).join(' · ')}</div>
         <div class="detail-links">${externalLinks(item).map(l => `<a class="detail-link" href="${escapeHTML(l.href)}" target="_blank" rel="noopener">${escapeHTML(l.label)} ↗</a>`).join('')}</div>
         ${item.status === 'dropped' && item.dropReason ? `<div class="quit-receipt">${escapeHTML(item.dropReason)}</div>` : ''}
@@ -709,6 +709,7 @@ function bindEpisodes(band, item, s, save) {
     const quitFormNode = listEl.querySelector('.ep-quitform');
     const quitCapture = quitFormNode ? {
       form: quitFormNode,
+      hadFocus: quitFormNode.contains(document.activeElement),
       key: quitFormNode.closest('[data-epkey]')?.dataset.epkey || '',
       reason: quitFormNode.querySelector('.ep-quit-reason')?.value || '',
       code: quitFormNode.dataset.code || '',
@@ -722,6 +723,7 @@ function bindEpisodes(band, item, s, save) {
         main.appendChild(quitCapture.form);
         const inp = quitCapture.form.querySelector('input');
         if (inp && quitCapture.reason) inp.value = quitCapture.reason;
+        if (inp && quitCapture.hadFocus) { inp.focus(); try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch { /* noop */ } }
       } else {
         const dr = band.closest('#detail');
         if (dr && quitCapture.code && dr.dataset.quitAfter === quitCapture.code) delete dr.dataset.quitAfter;
@@ -1234,22 +1236,32 @@ function bindDetail(drawer, item, s, onChange) {
   bindField('#fProgress', el => { item.progress = el.value.trim(); });
   bindField('#fStarted', el => { item.watchStarted = el.value.trim(); });
   bindField('#fFinished', el => { item.watchFinished = el.value.trim(); });
+  const clearQuitStaging = () => {
+    delete drawer.dataset.quitAfter;
+    drawer.querySelectorAll('.ep-quitform').forEach(el => el.remove());
+    const qf = drawer.querySelector('#quitForm');
+    if (qf) qf.hidden = true;
+  };
+  const syncHeaderNext = () => {
+    const el = drawer.querySelector('#hdNext');
+    if (el) el.style.display = item.status === 'dropped' ? 'none' : '';
+  };
   drawer.querySelector('#finishTodayBtn')?.addEventListener('click', () => {
     delete drawer.dataset.quitAfter;
-  delete drawer.dataset.openRecap;
     const now = new Date();
     item.watchFinished = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     item.status = 'completed';
     item.dropReason = '';
     drawer.querySelector('.quit-receipt')?.remove();
     { const qn2 = drawer.querySelector('#quitNote'); if (qn2) qn2.textContent = ''; }
-    { const qf = drawer.querySelector('#quitForm'); if (qf) qf.hidden = true; }
-    drawer.querySelectorAll('.ep-quitform').forEach(el => el.remove());
+    clearQuitStaging();
     const stSel0 = drawer.querySelector('#fStatus');
     if (stSel0) stSel0.value = 'completed';
     const inp = drawer.querySelector('#fFinished');
     if (inp) inp.value = item.watchFinished;
     save();
+    epView?.renderList();
+    syncHeaderNext();
   });
   // Quit & record: the drop decision as a verdict — exits Continue/Start
   // (status dropped), stays searchable via progress, never nags again.
@@ -1259,7 +1271,6 @@ function bindDetail(drawer, item, s, onChange) {
     form.hidden = !form.hidden;
     if (!form.hidden) {
       delete drawer.dataset.quitAfter;
-  delete drawer.dataset.openRecap;
       const inp = drawer.querySelector('#quitReason');
       if (inp && !inp.value && item.dropReason) {
         inp.value = item.dropReason.replace(/^(?:Dropped after \S+|Dropped)(?:\s*—\s*|\s*$)/, '');
@@ -1279,7 +1290,6 @@ function bindDetail(drawer, item, s, onChange) {
     const last = watchedEps[0];
     const code = drawer.dataset.quitAfter || (last ? episodeCode(last) : '');
     delete drawer.dataset.quitAfter;
-  delete drawer.dataset.openRecap;
     item.status = 'dropped';
     item.watchNext = false;
     item.dropReason = code
@@ -1299,6 +1309,8 @@ function bindDetail(drawer, item, s, onChange) {
     const qForm = drawer.querySelector('#quitForm');
     if (qForm) qForm.hidden = true;
     save();
+    epView?.renderList();
+    syncHeaderNext();
   });
   bindField('#fMemory', el => {
     const v = parseFloat(el.value);
@@ -1316,11 +1328,14 @@ function bindDetail(drawer, item, s, onChange) {
     }
     if (item.status !== 'dropped') {
       item.dropReason = '';
+      clearQuitStaging();
       const qn = drawer.querySelector('#quitNote');
       if (qn) qn.textContent = '';
       drawer.querySelector('.quit-receipt')?.remove();
     }
     save();
+    epView?.renderList();
+    syncHeaderNext();
   });
   drawer.querySelector('#fEra').addEventListener('change', e => { item.era = e.target.value; save(); });
   drawer.querySelector('#fCategory').addEventListener('change', e => { item.category = e.target.value; save(); });

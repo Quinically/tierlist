@@ -753,6 +753,7 @@ button.genre-row:hover .genre-name, button.genre-row:focus-visible .genre-name {
 /* given score + focus & preset (detail) */
 .ov-label { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-mute); text-align: right; margin-bottom: -4px; }
 .focus-capline { font-family: var(--font-mono); font-size: 10.5px; color: var(--accent); text-align: right; margin-top: 7px; }
+.focus-capline:empty { display: none; }
 .quit-form { display: flex; gap: 8px; align-items: center; margin: 2px 0 12px; }
 .quit-form[hidden] { display: none; }
 .quit-form input { flex: 1; min-width: 0; }
