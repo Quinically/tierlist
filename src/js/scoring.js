@@ -60,7 +60,7 @@ export function effWeight(item, metric) {
 
 const num = (scores, metricId) => {
   const v = scores?.[metricId];
-  return v === null || v === undefined || v === '' || Number.isNaN(+v) ? null : +v;
+  return v === null || v === undefined || (typeof v === 'string' && !v.trim()) || Number.isNaN(+v) ? null : +v;
 };
 
 export function itemOverall(item, metrics, shares) {
@@ -138,7 +138,7 @@ export function conflictedCount(item) {
 }
 
 export function parseRatingNumber(str = '') {
-  const s = String(str || '').trim();
+  const s = String(str ?? '').trim();
   if (!s) return null;
   if (/^beyond(\s+perfect|\s+10|\+)?$/i.test(s)) return 10;
   if (/^shit(\s+0)?$/i.test(s)) return 2;

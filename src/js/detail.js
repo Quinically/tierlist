@@ -146,6 +146,7 @@ export function openDetail(itemId, onChange, orderOverride) {
   // no rAF: deterministic in throttled/occluded tabs (rAF can stall there)
   void drawer.offsetWidth;
   delete drawer.dataset.quitAfter;
+  delete drawer.dataset.openRecap;
   try { if (sessionStorage.getItem('tierlist.openRecap') === itemId) { drawer.dataset.openRecap = '1'; sessionStorage.removeItem('tierlist.openRecap'); } } catch { /* private mode */ }
   drawer.classList.add('open');
   bindDetail(drawer, item, s, onChange);
@@ -368,7 +369,7 @@ function detailHTML(item, s) {
           <input id="quitReason" type="text" maxlength="240" placeholder="Dropped after S01E03 — pacing broke it" autocomplete="off" aria-label="Why are you quitting this title?" />
           <button type="button" class="btn btn-soft btn-sm" id="quitSave">Record quit</button>
         </div>
-        <p class="you-meta export-note" id="quitNote">${item.status === 'dropped' && item.dropReason ? escapeHTML(item.dropReason) : ''}</p>
+        <p class="you-meta export-note" id="quitNote"></p>
         <div class="field-row">
           <div class="field">
             <label for="fCategory">Category</label>
@@ -704,6 +705,28 @@ function bindEpisodes(band, item, s, save) {
   }
 
   function renderList() {
+    // Capture an open inline quit form across the rebuild (typed reason survives).
+    const quitFormNode = listEl.querySelector('.ep-quitform');
+    const quitCapture = quitFormNode ? {
+      form: quitFormNode,
+      key: quitFormNode.closest('[data-epkey]')?.dataset.epkey || '',
+      reason: quitFormNode.querySelector('.ep-quit-reason')?.value || '',
+      code: quitFormNode.dataset.code || '',
+    } : null;
+    if (quitFormNode) quitFormNode.remove();
+    const restoreQuit = () => {
+      if (!quitCapture) return;
+      const row = listEl.querySelector(`[data-epkey="${CSS.escape(quitCapture.key)}"]`);
+      const main = row?.querySelector('.ep-main');
+      if (main) {
+        main.appendChild(quitCapture.form);
+        const inp = quitCapture.form.querySelector('input');
+        if (inp && quitCapture.reason) inp.value = quitCapture.reason;
+      } else {
+        const dr = band.closest('#detail');
+        if (dr && quitCapture.code && dr.dataset.quitAfter === quitCapture.code) delete dr.dataset.quitAfter;
+      }
+    };
     const badge = band.querySelector('#epSplitBadge');
     if (badge) badge.textContent = item.seasonSplit === 'tvdb' ? 'TVDB seasons · TMDB data' : '';
     const seasons = displaySeasons(item).map(s => s.number);
@@ -717,10 +740,10 @@ function bindEpisodes(band, item, s, save) {
     wrapEl.setAttribute('aria-valuenow', String(pct));
     const next = nextUnwatched(item);
     nextLine.textContent = item.status === 'dropped'
-      ? (item.dropReason || 'Dropped.')
+      ? 'Dropped.'
       : next ? `Up next: ${episodeCode(next)}${next.title ? ` — ${next.title}` : ''}` : (prog.known && prog.watched >= prog.known ? 'Every known episode watched.' : '');
 
-    if (state.view === 'grid') { renderGrid(); return; }
+    if (state.view === 'grid') { renderGrid(); restoreQuit(); return; }
 
     let eps = episodesByDisplaySeason(item, state.season);
     if (state.query) {
@@ -731,6 +754,7 @@ function bindEpisodes(band, item, s, save) {
     if (state.sort === 'rated') eps = [...eps].sort((a, b) => ((typeof b.rating === 'number' ? b.rating : -1) - (typeof a.rating === 'number' ? a.rating : -1)) || (a.number - b.number));
     if (!eps.length) {
       listEl.innerHTML = `<p class="episodes-empty">${state.query ? 'No episodes match that search.' : item.tmdbId ? (s.apiKey ? 'No episode data yet — it loads itself when you open the title (⋯ → Refresh metadata if stuck).' : 'No episode data yet — add a TMDB key in Settings and episode guides load themselves.') : 'No TMDB link for this title — episodes come from TMDB enrichment or MDBList sync.'}</p>`;
+      restoreQuit();
       return;
     }
     listEl.innerHTML = eps.map(ep => {
@@ -758,6 +782,7 @@ function bindEpisodes(band, item, s, save) {
         </div>
       </article>`;
     }).join('');
+    restoreQuit();
   }
 
   band.querySelectorAll('[data-ep-view]').forEach(tab => tab.addEventListener('click', () => {
@@ -927,7 +952,7 @@ function bindEpisodes(band, item, s, save) {
       .then((n) => { if (n) { save(); renderList(); applyLanding(); } })
       .catch((err) => { nextLine.textContent = `Couldn’t load episodes (${err.message}).`; });
   }
-  return { renderList };
+  return { renderList, applyLanding };
 }
 
 function bindDetail(drawer, item, s, onChange) {
@@ -965,6 +990,7 @@ function bindDetail(drawer, item, s, onChange) {
     }
     item.rating = formatGiven(n);
     givenInput.value = givenOverall(item);
+    { const fn2 = drawer.querySelector('#focusNote'); if (fn2 && fn2.textContent.startsWith('Given needs')) fn2.textContent = ''; }
     save();
   });
 
@@ -1155,7 +1181,7 @@ function bindDetail(drawer, item, s, onChange) {
       }
       save();
       paintChips();
-      epView?.renderList();
+      epView?.renderList(); epView?.applyLanding();
       if (enrichNote) enrichNote.textContent = 'metadata refreshed · cached on this title';
     } catch (err) {
       if (enrichNote) enrichNote.textContent = `refresh failed (${err.message})`;
@@ -1210,10 +1236,15 @@ function bindDetail(drawer, item, s, onChange) {
   bindField('#fFinished', el => { item.watchFinished = el.value.trim(); });
   drawer.querySelector('#finishTodayBtn')?.addEventListener('click', () => {
     delete drawer.dataset.quitAfter;
+  delete drawer.dataset.openRecap;
     const now = new Date();
     item.watchFinished = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     item.status = 'completed';
     item.dropReason = '';
+    drawer.querySelector('.quit-receipt')?.remove();
+    { const qn2 = drawer.querySelector('#quitNote'); if (qn2) qn2.textContent = ''; }
+    { const qf = drawer.querySelector('#quitForm'); if (qf) qf.hidden = true; }
+    drawer.querySelectorAll('.ep-quitform').forEach(el => el.remove());
     const stSel0 = drawer.querySelector('#fStatus');
     if (stSel0) stSel0.value = 'completed';
     const inp = drawer.querySelector('#fFinished');
@@ -1228,6 +1259,7 @@ function bindDetail(drawer, item, s, onChange) {
     form.hidden = !form.hidden;
     if (!form.hidden) {
       delete drawer.dataset.quitAfter;
+  delete drawer.dataset.openRecap;
       const inp = drawer.querySelector('#quitReason');
       if (inp && !inp.value && item.dropReason) {
         inp.value = item.dropReason.replace(/^(?:Dropped after \S+|Dropped)(?:\s*—\s*|\s*$)/, '');
@@ -1247,6 +1279,7 @@ function bindDetail(drawer, item, s, onChange) {
     const last = watchedEps[0];
     const code = drawer.dataset.quitAfter || (last ? episodeCode(last) : '');
     delete drawer.dataset.quitAfter;
+  delete drawer.dataset.openRecap;
     item.status = 'dropped';
     item.watchNext = false;
     item.dropReason = code
@@ -1255,7 +1288,7 @@ function bindDetail(drawer, item, s, onChange) {
     const stSel = drawer.querySelector('#fStatus');
     if (stSel) stSel.value = 'dropped';
     const note = drawer.querySelector('#quitNote');
-    if (note) note.textContent = item.dropReason;
+    if (note) note.textContent = '';
     let receipt = drawer.querySelector('.quit-receipt');
     if (!receipt) {
       receipt = document.createElement('div');
@@ -1282,6 +1315,7 @@ function bindDetail(drawer, item, s, onChange) {
       drawer.querySelector('#fFinished').value = item.watchFinished;
     }
     if (item.status !== 'dropped') {
+      item.dropReason = '';
       const qn = drawer.querySelector('#quitNote');
       if (qn) qn.textContent = '';
       drawer.querySelector('.quit-receipt')?.remove();

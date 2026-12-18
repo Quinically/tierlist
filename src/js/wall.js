@@ -202,9 +202,13 @@ function tonightHTML(s) {
   // Bucket priority: Continue > Start > One sitting > Almost scored > Rewatch.
   const seen = new Set();
   const picks = [];
+  const QUOTAS = { Continue: 6, Start: 2, 'One sitting': 1, 'Almost scored': 1, Rewatch: 1 };
+  const bucketCounts = {};
   const push = (bucket, item, sub, reason, attrs = '', meta = null) => {
-    if (!item || seen.has(item.id) || picks.length >= 10) return;
+    if (!item || seen.has(item.id) || picks.length >= 12) return;
+    if ((bucketCounts[bucket] || 0) >= (QUOTAS[bucket] ?? 4)) return;
     seen.add(item.id);
+    bucketCounts[bucket] = (bucketCounts[bucket] || 0) + 1;
     picks.push({ bucket, item, sub, reason, attrs, meta });
   };
   const leftPhrase = (iso) => {
@@ -249,9 +253,9 @@ function tonightHTML(s) {
   for (const x of b.finishSoon.slice(0, 4)) push('Almost scored', x.item, `${x.pending} question${x.pending === 1 ? '' : 's'} left`, `${x.pending} scoring question${x.pending === 1 ? '' : 's'} left — a five-minute finish`);
   for (const it of b.rewatchMemory.slice(0, 4)) push('Rewatch', it, it.memoryEnjoyment != null ? `memory ${it.memoryEnjoyment}` : 'from memory', it.memoryEnjoyment != null ? `You remember it at ${it.memoryEnjoyment} — rewatch to rate it properly` : 'From memory only — rewatch to rate it properly');
   if (!picks.length && !preHeroEntry) return '';
-  // Hero rule (persona fix): momentum first, guilt second. A Continue ticked
-  // within 14 days outranks everything; long-stale Continue demotes below
-  // Start/One sitting and wears its staleness in the reason.
+  // Hero rule (persona fix): momentum first, guilt second. Fresh Continue
+  // outranks everything; undated/stale-but-loved (>=8) outrank Start;
+  // remaining stale Continue demotes below Start/One sitting.
   const contPicks = picks.filter(p => p.bucket === 'Continue');
   for (const p of contPicks) {
     const stale = p.meta?.lastWatchedAt && Number.isFinite(Date.parse(p.meta.lastWatchedAt)) && Math.floor((Date.now() - Date.parse(p.meta.lastWatchedAt)) / 86400000) > 14;
@@ -551,7 +555,7 @@ export function bindWall(root, { onOpen }) {
     if (b.dataset.recap) { try { sessionStorage.setItem('tierlist.openRecap', b.dataset.upnext); } catch { /* private mode */ } }
     onOpen(b.dataset.upnext);
   }));
-  root.querySelector('[data-clear-genre]')?.addEventListener('click', () => { view.genre = ''; if (handoffStatusOnly) { view.status = 'all'; handoffStatusOnly = false; } persistWallPrefs(); refresh(); });
+  root.querySelector('[data-clear-genre]')?.addEventListener('click', () => { view.genre = ''; if (handoffStatusOnly) { view.status = getState().wallPrefs?.status || 'all'; handoffStatusOnly = false; } persistWallPrefs(); refresh(); });
 
   // Spatial keyboard navigation across the poster grid.
   if (root._kbd) document.removeEventListener('keydown', root._kbd);

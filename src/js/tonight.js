@@ -34,7 +34,7 @@ export function heroContinueCandidate(b, now = Date.now()) {
   const byRating = (a, bb) => ((bb.lastRating ?? -1) - (a.lastRating ?? -1)) || String(bb.lastWatchedAt || '').localeCompare(String(a.lastWatchedAt || ''));
   const fresh = cont.filter(x => x.lastWatchedAt && ageDays(x.lastWatchedAt) >= 0 && ageDays(x.lastWatchedAt) <= 14).sort(byRating)[0];
   if (fresh) return { entry: fresh, tier: 'fresh' };
-  const undatedHot = cont.filter(x => !x.lastWatchedAt && (x.lastRating ?? -1) >= 8).sort(byRating)[0];
+  const undatedHot = cont.filter(x => !Number.isFinite(Date.parse(x.lastWatchedAt || '')) && (x.lastRating ?? -1) >= 8).sort(byRating)[0];
   if (undatedHot) return { entry: undatedHot, tier: 'undatedHot' };
   const staleHot = cont.filter(x => Number.isFinite(Date.parse(x.lastWatchedAt || '')) && ageDays(x.lastWatchedAt) > 14 && (x.lastRating ?? -1) >= 8).sort(byRating)[0];
   if (staleHot) return { entry: staleHot, tier: 'staleHot' };
@@ -51,8 +51,8 @@ export function continueRowSelection(cont, max = 6, now = Date.now()) {
     if (x && !seen.has(x.item.id) && out.length < max) { seen.add(x.item.id); out.push(x); }
   };
   const byRating = (a, b) => ((b.lastRating ?? -1) - (a.lastRating ?? -1)) || String(b.lastWatchedAt || '').localeCompare(String(a.lastWatchedAt || ''));
-  const dated = (cont || []).filter(x => x.lastWatchedAt);
-  const undated = (cont || []).filter(x => !x.lastWatchedAt);
+  const dated = (cont || []).filter(x => Number.isFinite(Date.parse(x.lastWatchedAt || '')));
+  const undated = (cont || []).filter(x => !Number.isFinite(Date.parse(x.lastWatchedAt || '')));
   dated.slice(0, 3).forEach(take);
   [...undated].sort(byRating).slice(0, 2).forEach(take);
   cont.filter(x => {
