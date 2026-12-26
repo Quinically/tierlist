@@ -3,7 +3,7 @@ import { getState, saveSoon } from './store.js';
 import { itemOverall, pillarShares, effectiveOverall, effectiveShares, focusCap, givenOverall } from './scoring.js';
 import { escapeHTML, normTitle, statusLabel, setViewRefresh, fireViewRefresh, searchHaystack, searchSnippet, STATUSES } from './util.js';
 import { nextUnwatched, episodeProgress, episodeCode, setEpisodeWatched, episodeList } from './episodes.js';
-import { tonightBuckets, heroContinueCandidate, continueRowSelection } from './tonight.js';
+import { tonightBuckets, priorityLadder } from './tonight.js';
 
 const view = { type: 'all', status: 'all', sort: 'added', query: '', tag: 'all', era: 'all', genre: '', group: 'none', density: 'm', nextOnly: false, tagMode: false, selected: new Set() };
 let handoffStatusOnly = false;
@@ -198,18 +198,18 @@ function tonightHTML(s) {
   if (view.genre || view.status !== 'all' || view.type !== 'all' || view.tag !== 'all' || view.era !== 'all' || view.nextOnly) return ''; // a filtered wall shows no global pick
   const vis = s.cleanMode !== false ? { ...s, library: (s.library || []).filter(i => !i.hideInClean) } : s;
   const b = tonightBuckets(vis, { dismissedIds: loadDismissed() });
-  // One hero pick with its reason, then a deduped row of the rest.
-  // Bucket priority: Continue > Start > One sitting > Almost scored > Rewatch.
+  // Priority ladder (owner call 2026-12-20): Watching first, Planning
+  // second, then a small tail. Hero = top of the ladder. No tiers.
   const seen = new Set();
   const picks = [];
-  const QUOTAS = { Continue: 6, Start: 2, 'One sitting': 1, 'Almost scored': 1, Rewatch: 1 };
+  const QUOTAS = { Watching: 6, Planning: 4, 'One sitting': 1, 'Almost scored': 1, Rewatch: 1 };
   const bucketCounts = {};
-  const push = (bucket, item, sub, reason, attrs = '', meta = null) => {
+  const push = (bucket, item, sub, reason, attrs = '') => {
     if (!item || seen.has(item.id) || picks.length >= 12) return;
-    if ((bucketCounts[bucket] || 0) >= (QUOTAS[bucket] ?? 4)) return;
+    if ((bucketCounts[bucket] || 0) >= (QUOTAS[bucket] ?? 1)) return;
     seen.add(item.id);
     bucketCounts[bucket] = (bucketCounts[bucket] || 0) + 1;
-    picks.push({ bucket, item, sub, reason, attrs, meta });
+    picks.push({ bucket, item, sub, reason, attrs });
   };
   const leftPhrase = (iso) => {
     const t = Date.parse(iso || '');
@@ -233,66 +233,36 @@ function tonightHTML(s) {
     const rated = x.lastEpRating !== null && x.lastEpRating !== undefined ? ` · last ep ${x.lastEpRating}` : '';
     return `${base}${rated} — you left it ${leftPhrase(x.lastWatchedAt)}`;
   };
-  // Hero candidate from the FULL Continue pool (persona fix): slicing to
-  // the top 4 first made fresh/loved shows invisible whenever 5+ are active.
-  const heroCand = heroContinueCandidate(b);
-  const preHeroEntry = heroCand?.entry || null;
-  for (const x of continueRowSelection(b.continue)) { // reserved slots; hero selection uses the full pool
-    push('Continue', x.item, `${episodeCode(x.next)} next`, continueReason(x), 'data-recap="1"', { lastWatchedAt: x.lastWatchedAt, lastRating: x.lastRating });
+  for (const { bucket, item, entry } of priorityLadder(b)) {
+    if (bucket === 'Watching') {
+      push(bucket, item, `${episodeCode(entry.next)} next`, continueReason(entry), 'data-recap="1"');
+    } else if (bucket === 'Planning') {
+      const rt = +item.runtimeMinutes;
+      const since = dateFmt(item.addedAt);
+      push(bucket, item, item.year ? `${item.year} · ${item.type === 'tv' ? 'series' : 'film'}` : (item.type === 'tv' ? 'series' : 'film'),
+        `${since ? `In your backlog since ${since}` : 'In your backlog'}${Number.isFinite(rt) && rt > 0 ? (item.type === 'tv' ? ` · ${rt} min/episode` : ` · ${rt} min`) : ''}`);
+    } else if (bucket === 'One sitting') {
+      push(bucket, item, entry.episodesLeft ? `${entry.episodesLeft} episode${entry.episodesLeft === 1 ? '' : 's'} left` : `${entry.minutes} min`,
+        entry.episodesLeft ? `${entry.episodesLeft} episode${entry.episodesLeft === 1 ? '' : 's'} between you and done` : `${entry.minutes} min — fits one sitting`);
+    } else if (bucket === 'Almost scored') {
+      push(bucket, item, `${entry.pending} question${entry.pending === 1 ? '' : 's'} left`, `${entry.pending} scoring question${entry.pending === 1 ? '' : 's'} left — a five-minute finish`);
+    } else {
+      push(bucket, item, item.memoryEnjoyment != null ? `memory ${item.memoryEnjoyment}` : 'from memory', item.memoryEnjoyment != null ? `You remember it at ${item.memoryEnjoyment} — rewatch to rate it properly` : 'From memory only — rewatch to rate it properly');
+    }
   }
-  for (const it of b.start.slice(0, 4)) {
-    const rt = +it.runtimeMinutes;
-    const since = dateFmt(it.addedAt);
-    push('Start', it, it.year ? `${it.year} · ${it.type === 'tv' ? 'series' : 'film'}` : (it.type === 'tv' ? 'series' : 'film'),
-      `${since ? `In your backlog since ${since}` : 'In your backlog'}${Number.isFinite(rt) && rt > 0 ? (it.type === 'tv' ? ` · ${rt} min/episode` : ` · ${rt} min`) : ''}`);
-  }
-  for (const x of b.oneSitting.slice(0, 4)) {
-    push('One sitting', x.item, x.episodesLeft ? `${x.episodesLeft} episode${x.episodesLeft === 1 ? '' : 's'} left` : `${x.minutes} min`,
-      x.episodesLeft ? `${x.episodesLeft} episode${x.episodesLeft === 1 ? '' : 's'} between you and done` : `${x.minutes} min — fits one sitting`);
-  }
-  for (const x of b.finishSoon.slice(0, 4)) push('Almost scored', x.item, `${x.pending} question${x.pending === 1 ? '' : 's'} left`, `${x.pending} scoring question${x.pending === 1 ? '' : 's'} left — a five-minute finish`);
-  for (const it of b.rewatchMemory.slice(0, 4)) push('Rewatch', it, it.memoryEnjoyment != null ? `memory ${it.memoryEnjoyment}` : 'from memory', it.memoryEnjoyment != null ? `You remember it at ${it.memoryEnjoyment} — rewatch to rate it properly` : 'From memory only — rewatch to rate it properly');
-  if (!picks.length && !preHeroEntry) return '';
-  // Hero rule (persona fix): momentum first, guilt second. Fresh Continue
-  // outranks everything; undated/stale-but-loved (>=8) outrank Start;
-  // remaining stale Continue demotes below Start/One sitting.
-  const contPicks = picks.filter(p => p.bucket === 'Continue');
-  for (const p of contPicks) {
-    const stale = p.meta?.lastWatchedAt && Number.isFinite(Date.parse(p.meta.lastWatchedAt)) && Math.floor((Date.now() - Date.parse(p.meta.lastWatchedAt)) / 86400000) > 14;
-    p.label = stale ? 'Stale' : 'Continue';
-  }
-  const preHeroPick = preHeroEntry ? {
-    bucket: 'Continue',
-    label: heroCand.tier === 'staleHot' ? 'Stale' : 'Continue',
-    item: preHeroEntry.item,
-    sub: `${episodeCode(preHeroEntry.next)} next`,
-    reason: heroCand.tier === 'staleHot'
-      ? `Stale — you left it ${leftPhrase(preHeroEntry.lastWatchedAt)} (${episodeCode(preHeroEntry.next)} next). Resume it, or quit it in details and it stops coming back.`
-      : continueReason(preHeroEntry),
-    attrs: 'data-recap="1"',
-    meta: { lastWatchedAt: preHeroEntry.lastWatchedAt, lastRating: preHeroEntry.lastRating },
-  } : null;
-  const hero = preHeroPick
-    || picks.find(p => p.bucket === 'Start')
-    || picks.find(p => p.bucket === 'One sitting')
-    || contPicks[0]
-    || picks[0];
-  if (hero.bucket === 'Continue' && hero !== preHeroPick) {
-    hero.reason = hero.label === 'Stale'
-      ? `Stale — you left it ${leftPhrase(hero.meta?.lastWatchedAt)} (${hero.sub}). Resume it, or quit it in details and it stops coming back.`
-      : `Mid-run — undated last tick (${hero.sub}). Resume it, or quit it in details and it stops coming back.`;
-  }
+  if (!picks.length) return '';
+  const hero = picks[0];
   const heroImg = hero.item.backdrop || hero.item.image;
   const heroHTML = `<article class="tonight-hero">
     ${heroImg ? `<img class="tonight-hero-img" src="${escapeHTML(heroImg)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}
     <div class="tonight-hero-body">
-      <span class="tonight-label">Tonight's pick — ${escapeHTML(hero.label || hero.bucket)}</span>
+      <span class="tonight-label">Tonight's pick — ${escapeHTML(hero.bucket)}</span>
       <h3 class="tonight-hero-title">${escapeHTML(hero.item.title)}</h3>
       <p class="tonight-hero-reason">${escapeHTML(hero.reason)}</p>
       <button type="button" class="btn btn-primary" data-upnext="${escapeHTML(hero.item.id)}" ${hero.attrs}>Open it →</button>
     </div>
   </article>`;
-  const rowHTML = picks.filter(pk => pk !== hero && pk.item.id !== hero.item.id).map(pk => tonightItemHTML(pk.item, `${pk.label || pk.bucket} · ${pk.sub}`, `${pk.item.title} — ${pk.label || pk.bucket}: ${pk.sub}`, pk.attrs)).join('');
+  const rowHTML = picks.filter(pk => pk !== hero && pk.item.id !== hero.item.id).map(pk => tonightItemHTML(pk.item, `${pk.bucket} · ${pk.sub}`, `${pk.item.title} — ${pk.bucket}: ${pk.sub}`, pk.attrs)).join('');
   return `<section class="upnext tonight" aria-label="Tonight"><div class="wall-group-head"><h2>Tonight</h2><span class="meta">pick one, watch one</span></div>${heroHTML}${rowHTML ? `<div class="upnext-row">${rowHTML}</div>` : ''}</section>`;
 }
 
@@ -461,9 +431,10 @@ export function renderWall() {
   })();
   const visible = sortItems(items.filter(matches));
   const dismissedTonight = loadDismissed();
+  const ladderRank = (i) => i.status === 'watching' ? 0 : i.status === 'planning' ? 1 : 2;
   const queue = items
     .filter(i => !dismissedTonight.has(i.id) && !(s.cleanMode !== false && i.hideInClean) && i.status !== 'dropped' && (i.watchNext || (i.status === 'planning' && i.priority != null) || (i.type === 'tv' && i.status === 'watching' && nextUnwatched(i))))
-    .sort((a, b) => ((a.priority ?? 99) - (b.priority ?? 99)) || ((b.addedAt || 0) - (a.addedAt || 0)));
+    .sort((a, b) => (ladderRank(a) - ladderRank(b)) || ((a.priority ?? 99) - (b.priority ?? 99)) || ((b.addedAt || 0) - (a.addedAt || 0)));
   const hidden = items.length - visible.length;
   const tonightSuppressed = !!(view.genre || view.status !== 'all' || view.type !== 'all' || view.tag !== 'all' || view.era !== 'all' || view.nextOnly);
 

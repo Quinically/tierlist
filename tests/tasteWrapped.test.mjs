@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeTaste, formatWatchTime } from '../src/js/taste.js';
-import { tonightBuckets, heroContinueCandidate, continueRowSelection } from '../src/js/tonight.js';
+import { tonightBuckets, priorityLadder } from '../src/js/tonight.js';
 import { buildWrapped, wrappedNarrative } from '../src/js/wrapped.js';
 
 const metrics = [
@@ -142,45 +142,24 @@ test('tonight continue: freshest tick first, undated last, dropped never almost-
   assert.ok(!b.finishSoon.some(x => x.item.id === 'qd')); // dropped never resurfaces as homework
 });
 
-test('hero candidate comes from the full pool, not a slice', () => {
-  const now = Date.parse('2026-12-17T12:00:00');
-  const entry = (id, daysAgo, lastRating) => ({
-    item: { id }, lastWatchedAt: new Date(now - daysAgo * 86400000).toISOString().slice(0, 10), lastRating,
-  });
-  const b = { continue: [entry('s1', 90, 9), entry('s2', 60, 9), entry('s3', 40, 9), entry('s4', 20, 9), entry('fresh', 1, 5)] };
-  const hero = heroContinueCandidate(b, now);
-  assert.equal(hero.entry.item.id, 'fresh'); // 5th in the list, still found
-  assert.equal(hero.tier, 'fresh');
-  const undated = { continue: [entry('d1', 30, 5), { item: { id: 'u1' }, lastWatchedAt: '', lastRating: 9 }] };
-  assert.equal(heroContinueCandidate(undated, now).tier, 'undatedHot');
-  const future = { continue: [{ item: { id: 'f1' }, lastWatchedAt: '2027-01-01', lastRating: 7 }] };
-  assert.equal(heroContinueCandidate(future, now).tier, 'fresh'); // clock skew clamps to fresh, never invisible
+test('priority ladder: Watching first, Planning second, tail after, deduped', () => {
+  const b = {
+    continue: [{ item: { id: 'w1' } }, { item: { id: 'w2' } }],
+    start: [{ id: 'p1' }, { id: 'p2' }],
+    oneSitting: [{ item: { id: 'w1' } }, { item: { id: 'o1' } }], // w1 dup: Watching rank wins
+    finishSoon: [{ item: { id: 'f1' } }],
+    rewatchMemory: [{ id: 'r1' }],
+  };
+  const lad = priorityLadder(b);
+  assert.deepEqual(lad.map(x => x.item.id), ['w1', 'w2', 'p1', 'p2', 'o1', 'f1', 'r1']);
+  assert.deepEqual(lad.map(x => x.bucket), ['Watching', 'Watching', 'Planning', 'Planning', 'One sitting', 'Almost scored', 'Rewatch']);
+  assert.equal(lad[0].entry.item.id, 'w1'); // hero = top of ladder carries its continue entry
 });
 
-test('continue row selection reserves undated and stale-loved slots', () => {
-  const now = Date.parse('2026-12-17T12:00:00');
-  const e = (id, daysAgo, lastRating) => ({
-    item: { id }, lastWatchedAt: daysAgo === null ? '' : new Date(now - daysAgo * 86400000).toISOString().slice(0, 10), lastRating,
-  });
-  const cont = [e('d1', 1, 5), e('d2', 2, 5), e('d3', 3, 5), e('d4', 4, 5), e('d5', 5, 5), e('d6', 6, 5), e('undated', null, 9), e('stale9', 40, 9)];
-  const sel = continueRowSelection(cont, 6, now).map(x => x.item.id);
-  assert.ok(sel.includes('undated')); // would be invisible under a plain date-desc top-6
-  assert.ok(sel.includes('stale9'));
-  assert.equal(sel.length, 6);
-  assert.deepEqual(sel.slice(0, 3), ['d1', 'd2', 'd3']);
-});
-
-test('continue row fill: highest-rated remaining wins the last slot over a dated 5', () => {
-  const now = Date.parse('2026-12-17T12:00:00');
-  const e = (id, daysAgo, lastRating) => ({
-    item: { id }, lastWatchedAt: daysAgo === null ? '' : new Date(now - daysAgo * 86400000).toISOString().slice(0, 10), lastRating,
-  });
-  const cont = [e('d1', 1, 5), e('d2', 2, 5), e('d3', 3, 5), e('d4', 4, 5), e('d5', 5, 5), e('d6', 6, 5), e('u1', null, 9), e('u2', null, 9), e('s9', 40, 9)];
-  const sel = continueRowSelection(cont, 6, now).map(x => x.item.id);
-  assert.equal(sel.length, 6);
-  assert.ok(sel.includes('u1') && sel.includes('s9'));
-  assert.ok(sel.includes('u2') || sel.includes('d4')); // second undated 9 takes the fill slot over dated 5s
-  assert.ok(sel.includes('u2')); // rating-aware fill: u2 (9) beats d4 (5)
+test('priority ladder: Planning leads when nothing is being watched', () => {
+  const lad = priorityLadder({ continue: [], start: [{ id: 'p1' }], oneSitting: [], finishSoon: [], rewatchMemory: [] });
+  assert.equal(lad[0].bucket, 'Planning');
+  assert.deepEqual(priorityLadder({}), []);
 });
 
 test('tonight dismissed ids are excluded from every bucket', () => {

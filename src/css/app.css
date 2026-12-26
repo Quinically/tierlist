@@ -771,6 +771,12 @@ button.genre-row:hover .genre-name, button.genre-row:focus-visible .genre-name {
 .given-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; justify-content: flex-end; }
 .given-label { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-mute); }
 .given-input { width: 86px; background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 8px; color: var(--ink); font-family: var(--font-mono); font-size: 13px; padding: 6px 8px; text-align: right; }
+.pizza-row { display: flex; gap: 18px; align-items: center; margin-top: 12px; }
+.pizza-svg { width: 104px; height: 104px; flex: none; }
+.pizza-centre { font-size: 4.6px; font-family: "JetBrains Mono", monospace; fill: var(--ink-soft); letter-spacing: .04em; }
+.pizza-controls { display: flex; flex-direction: column; gap: 7px; flex: 1; min-width: 160px; }
+.pizza-slider { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--ink-soft); }
+.pizza-slider input[type="range"] { width: 100%; accent-color: var(--accent); }
 .focus-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
 .focus-chip { border: 1px solid var(--line-strong); background: var(--chip); color: var(--ink-soft); border-radius: 999px; padding: 5px 12px; font-size: 12px; cursor: pointer; transition: background 140ms var(--ease), color 140ms var(--ease); }
 .focus-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }

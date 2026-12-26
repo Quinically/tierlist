@@ -45,6 +45,32 @@ export function setEpisodeWatched(item, season, number, watched, at = '') {
   return ep;
 }
 
+// Bulk: flip every KNOWN episode of one display season (TVDB-split aware).
+// Ratings/notes are kept — unwatched is not erased. Returns flips made.
+export function setSeasonWatched(item, displaySeason, watched) {
+  let n = 0;
+  for (const ep of episodesByDisplaySeason(item, displaySeason)) {
+    if (!!ep.watched !== !!watched) { setEpisodeWatched(item, ep.season, ep.number, !!watched); n++; }
+  }
+  return n;
+}
+
+// Bulk: mark everything up to and including one episode watched, scoped to
+// that episode's display season in display order. season/number are storage
+// keys. Returns episodes newly marked.
+export function markWatchedThrough(item, season, number) {
+  const target = episodeList(item).find(e => +e.season === +season && +e.number === +number);
+  if (!target) return 0;
+  const list = episodesByDisplaySeason(item, epDisplaySeason(target));
+  const idx = list.findIndex(e => +e.season === +season && +e.number === +number);
+  if (idx < 0) return 0;
+  let n = 0;
+  for (const ep of list.slice(0, idx + 1)) {
+    if (!ep.watched) { setEpisodeWatched(item, ep.season, ep.number, true); n++; }
+  }
+  return n;
+}
+
 // Same cell language as titles: '' clears, 'c' conflicted, 0–10 scores.
 export function setEpisodeRating(item, season, number, raw) {
   const ep = upsertEpisode(item, season, number);

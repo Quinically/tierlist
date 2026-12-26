@@ -1,7 +1,7 @@
 // detail.js — the modal. Three columns: the poster, your scores, your words. Autosaves.
 import { getState, saveSoon } from './store.js';
 import {
-  itemOverall, pillarBreakdown, applyScoreInput, pillarShares, effectiveOverall, effectiveShares, focusCap, givenOverall, formatGiven, parseRatingNumber, PILLAR_PRESETS, effWeight,
+  itemOverall, pillarBreakdown, applyScoreInput, pillarShares, effectiveOverall, effectiveShares, focusCap, givenOverall, formatGiven, parseRatingNumber, PILLAR_PRESETS, effWeight, normalizeShares, sharePercents,
 } from './scoring.js';
 import { escapeHTML, STATUSES } from './util.js';
 import { uid, defaultEpisodeBands } from './migrate.js';
@@ -9,7 +9,7 @@ import { tagUseCounts } from './tags.js';
 import { initFrames, closeLightbox } from './frames.js';
 import {
   episodeList, episodeProgress, nextUnwatched,
-  setEpisodeWatched, setEpisodeRating, setEpisodeNote,
+  setEpisodeWatched, setEpisodeRating, setEpisodeNote, setSeasonWatched, markWatchedThrough,
   episodeCode, averageEpisodeRating, epKey,
   displaySeasons, regularSeasons, episodesByDisplaySeason, episodeGrid, epDisplaySeason, bandForScore,
   defaultSeason, isPartiallyWatched, seasonSummaries, backfillCompletedWatched,
@@ -338,6 +338,14 @@ function detailHTML(item, s) {
             </select>
           </div>
         </div>
+        <div class="pizza-row">
+          ${pizzaHTML(sharePercents(item, s), item.pillarShares ? 'Tuned' : (PILLAR_PRESETS[item.presetId || s.pillarPreset]?.label || 'Balanced'))}
+          <div class="pizza-controls">
+            ${[['love', 'Love'], ['craft', 'Craft'], ['meaning', 'Meaning']].map(([k, label]) => `<label class="pizza-slider"><span>${label} <strong data-pizza-val="${k}">${sharePercents(item, s)[k]}%</strong></span><input type="range" min="0" max="100" step="1" data-pizza="${k}" value="${sharePercents(item, s)[k]}" aria-label="${label} share for this title (tune what it attempts, then rate)"></label>`).join('')}
+            <button type="button" class="btn-link" id="pizzaReset" ${item.pillarShares ? '' : 'hidden'}>Reset to preset</button>
+          </div>
+        </div>
+        <p class="you-meta export-note">What this title attempts — tune the pizza, then rate${item.pillarShares ? ' (sliders override the preset for this title only)' : ''}. Untuned, it defaults to the preset.</p>
         <div class="focus-chips" role="group" aria-label="Focus metrics for this title">
           ${metrics.map(m => `<button type="button" class="focus-chip" data-focus="${escapeHTML(m.id)}" aria-pressed="${(item.focusMetrics || []).includes(m.id)}">${escapeHTML(m.name)}</button>`).join('')}
         </div>
@@ -456,6 +464,7 @@ function detailHTML(item, s) {
             <option value="rated">Highest rated</option>
           </select>
           <button class="btn btn-soft btn-sm" type="button" id="epMarkSeasonBtn">Mark season watched</button>
+          <button class="btn btn-soft btn-sm" type="button" id="epUnmarkSeasonBtn">Mark season unwatched</button>
         </div>
       </div>
       <div class="ep-progress" role="progressbar" aria-label="Episode progress" id="epProgressWrap"><span class="ep-progress-fill" id="epProgressFill"></span></div>
@@ -478,6 +487,14 @@ function detailHTML(item, s) {
       <input type="file" id="framesFile" accept="image/*" multiple hidden />
     </section>
   `;
+}
+
+// Pillar-share "pizza": three donut segments (pathLength=100) showing what
+// this title attempts. Sliders in Focus & preset tune it per title; without
+// tuning it just mirrors the preset (item.pillarShares null).
+function pizzaHTML(p, centreLabel) {
+  const seg = (k, off, color) => `<circle class="pizza-seg" data-seg="${k}" cx="21" cy="21" r="15.9155" fill="none" stroke="${color}" stroke-width="5.5" pathLength="100" stroke-dasharray="${p[k]} ${100 - p[k]}" stroke-dashoffset="${off}"/>`;
+  return `<svg class="pizza-svg" viewBox="0 0 42 42" role="img" aria-label="What this title attempts: love ${p.love}%, craft ${p.craft}%, meaning ${p.meaning}%">${seg('love', 25, 'var(--accent)')}${seg('craft', 25 - p.love, '#93887a')}${seg('meaning', 25 - p.love - p.craft, '#bfa27f')}<text x="21" y="23.5" text-anchor="middle" class="pizza-centre">${escapeHTML(centreLabel)}</text></svg>`;
 }
 
 function tagChipsHTML(item, s, filter = '') {
@@ -696,6 +713,7 @@ function bindEpisodes(band, item, s, save) {
       </div>
       <div class="ep-actions">
         <button type="button" class="ep-watch" data-ep-watch aria-pressed="${ep.watched ? 'true' : 'false'}">${ep.watched ? 'Watched' : 'Mark watched'}</button>
+        ${ep.watched ? '' : '<button type="button" class="btn-link" data-ep-till>Watched till here</button>'}
         ${ep.watched ? '<button type="button" class="btn-link ep-quit" data-ep-quit>Quit here</button>' : ''}
         <label class="ep-rate">Score
           <input class="ep-rating${ep.rating === 'c' ? ' conflicted' : ''}" data-ep-rating inputmode="decimal" autocomplete="off"
@@ -780,6 +798,7 @@ function bindEpisodes(band, item, s, save) {
         </div>
         <div class="ep-actions">
           <button type="button" class="ep-watch" data-ep-watch aria-pressed="${ep.watched ? 'true' : 'false'}">${ep.watched ? 'Watched' : 'Mark watched'}</button>
+          ${ep.watched ? '' : `<button type="button" class="btn-link" data-ep-till>Watched till here</button>`}
           ${ep.watched ? `<button type="button" class="btn-link ep-quit" data-ep-quit>Quit here</button>` : ''}
           <label class="ep-rate">Score
             <input class="ep-rating${conflicted ? ' conflicted' : ''}" data-ep-rating inputmode="decimal" autocomplete="off"
@@ -879,6 +898,15 @@ function bindEpisodes(band, item, s, save) {
       }
       return;
     }
+    const tillBtn = e.target.closest('[data-ep-till]');
+    if (tillBtn) {
+      const row = tillBtn.closest('[data-epkey]');
+      const [season, number] = row.dataset.epkey.split(':').map(Number);
+      if (markWatchedThrough(item, season, number) > 0) save();
+      renderList();
+      band.querySelector(`[data-epkey="${CSS.escape(epKey(season, number))}"] [data-ep-watch]`)?.focus();
+      return;
+    }
     const btn = e.target.closest('[data-ep-watch]');
     if (!btn) return;
     const row = btn.closest('[data-epkey]');
@@ -937,6 +965,10 @@ function bindEpisodes(band, item, s, save) {
       for (let n = 1; n <= total; n++) if (!eps.find(x => +x.number === n)?.watched) setEpisodeWatched(item, state.season, n, true);
     }
     save();
+    renderList();
+  });
+  band.querySelector('#epUnmarkSeasonBtn')?.addEventListener('click', () => {
+    if (setSeasonWatched(item, state.season, false) > 0) save();
     renderList();
   });
   renderList();
@@ -1017,8 +1049,41 @@ function bindDetail(drawer, item, s, onChange) {
   const paintFocusChips = () => {
     drawer.querySelectorAll('[data-focus]').forEach(b => b.setAttribute('aria-pressed', String((item.focusMetrics || []).includes(b.dataset.focus))));
   };
+  const paintPizza = (syncSliders = true) => {
+    const p = sharePercents(item, s);
+    const root = drawer.querySelector('.pizza-row');
+    if (!root) return;
+    [['love', 25], ['craft', 25 - p.love], ['meaning', 25 - p.love - p.craft]].forEach(([k, off]) => {
+      const segEl = root.querySelector(`[data-seg="${k}"]`);
+      if (segEl) { segEl.setAttribute('stroke-dasharray', `${p[k]} ${100 - p[k]}`); segEl.setAttribute('stroke-dashoffset', String(off)); }
+      const val = root.querySelector(`[data-pizza-val="${k}"]`);
+      if (val) val.textContent = `${p[k]}%`;
+      if (syncSliders) { const inp = root.querySelector(`[data-pizza="${k}"]`); if (inp) inp.value = p[k]; }
+    });
+    const centre = root.querySelector('.pizza-centre');
+    if (centre) centre.textContent = item.pillarShares ? 'Tuned' : (PILLAR_PRESETS[item.presetId || s.pillarPreset]?.label || 'Balanced');
+    const reset = root.querySelector('#pizzaReset');
+    if (reset) reset.hidden = !item.pillarShares;
+  };
   drawer.querySelector('#fPreset')?.addEventListener('change', (e) => {
     item.presetId = e.target.value;
+    item.pillarShares = null; // preset is the new default pizza
+    paintPizza();
+    save();
+    repaintOverall();
+  });
+  drawer.querySelectorAll('[data-pizza]').forEach(inp => inp.addEventListener('input', () => {
+    const root = drawer.querySelector('.pizza-row');
+    const raw = {};
+    root?.querySelectorAll('[data-pizza]').forEach(x => { raw[x.dataset.pizza] = +x.value; });
+    item.pillarShares = normalizeShares(raw);
+    paintPizza(false); // don't fight the thumb mid-drag; pie uses normalized %
+    repaintOverall();
+    saveSoon();
+  }));
+  drawer.querySelector('#pizzaReset')?.addEventListener('click', () => {
+    item.pillarShares = null;
+    paintPizza();
     save();
     repaintOverall();
   });

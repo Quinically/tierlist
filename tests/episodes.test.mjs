@@ -5,6 +5,7 @@ import {
   mergeEpisodeMeta, episodeList, episodeProgress, nextUnwatched,
   seasonSummaries, averageEpisodeRating, cleanEpisodes, cleanSeasons, episodeCode,
   backfillCompletedWatched, defaultSeason, isPartiallyWatched, displaySeasons, regularSeasons,
+  setSeasonWatched, markWatchedThrough,
 } from '../src/js/episodes.js';
 
 test('Specials never count as a season or toward completion', () => {
@@ -28,6 +29,36 @@ test('Specials never count as a season or toward completion', () => {
   // a show with only specials still shows them instead of going blank
   const onlySpecial = { seasons: [{ number: 0, name: 'Specials', episodeCount: 1 }], episodes: {} };
   assert.deepEqual(regularSeasons(onlySpecial).map(s => s.number), [0]);
+});
+
+test('mark season unwatched clears only that season and keeps ratings/notes', () => {
+  const item = { seasons: [{ number: 1, episodeCount: 2 }, { number: 2, episodeCount: 2 }], episodes: {} };
+  mergeEpisodeMeta(item, [
+    { season: 1, number: 1 }, { season: 1, number: 2 },
+    { season: 2, number: 1 }, { season: 2, number: 2 },
+  ]);
+  setEpisodeWatched(item, 1, 1, true); setEpisodeWatched(item, 1, 2, true); setEpisodeWatched(item, 2, 1, true);
+  setEpisodeRating(item, 1, 1, 9); setEpisodeNote(item, 1, 1, 'keep me');
+  assert.equal(setSeasonWatched(item, 1, false), 2);
+  assert.equal(episodeList(item, 1).every(e => !e.watched), true);
+  assert.equal(episodeList(item, 2)[0].watched, true); // other season untouched
+  assert.equal(episodeList(item, 1)[0].rating, 9);
+  assert.equal(episodeList(item, 1)[0].note, 'keep me');
+  assert.equal(setSeasonWatched(item, 1, false), 0); // already unwatched: no flips
+});
+
+test('mark watched till here marks through the episode in its season only', () => {
+  const item = { seasons: [{ number: 1, episodeCount: 3 }, { number: 2, episodeCount: 2 }], episodes: {} };
+  mergeEpisodeMeta(item, [
+    { season: 1, number: 1 }, { season: 1, number: 2 }, { season: 1, number: 3 },
+    { season: 2, number: 1 }, { season: 2, number: 2 },
+  ]);
+  assert.equal(markWatchedThrough(item, 1, 2), 2);
+  assert.deepEqual(episodeList(item, 1).map(e => !!e.watched), [true, true, false]);
+  assert.deepEqual(episodeList(item, 2).map(e => !!e.watched), [false, false]); // never crosses seasons
+  assert.equal(markWatchedThrough(item, 1, 2), 0); // already through there
+  assert.equal(markWatchedThrough(item, 1, 3), 1);
+  assert.equal(markWatchedThrough(item, 9, 9), 0); // unknown episode: no-op
 });
 
 test('nextUnwatched never points at Specials when regular episodes exist', () => {

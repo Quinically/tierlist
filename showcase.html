@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tierlist — where we were, what's next</title>
+<style>
+  :root{ --radius:14px; --font-sans: system-ui,-apple-system,"Segoe UI",sans-serif; --font-mono: ui-monospace,"SF Mono",Menlo,monospace; color-scheme: light dark; }
+  body{ font-family:var(--font-sans); color:var(--foreground); margin:0; }
+  .wrap{ max-width:1060px; margin:0 auto; padding:8px 4px 28px; }
+  h1{ font-size:30px; line-height:1.15; margin:6px 0 4px; letter-spacing:-.02em; }
+  h2{ font-size:19px; margin:22px 0 10px; letter-spacing:-.01em; }
+  h3{ font-size:15px; margin:0 0 6px; }
+  p{ margin:6px 0; line-height:1.5; }
+  .sub{ opacity:.78; font-size:15px; }
+  .mono{ font-family:var(--font-mono); font-size:.86em; }
+  .grid{ display:grid; gap:12px; }
+  .stats{ grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); }
+  .pile{ grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); }
+  .agents{ grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); }
+  .card{ background:var(--card); color:var(--card-foreground); border:1px solid var(--border); border-radius:var(--radius); padding:16px; }
+  .k{ font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:.08em; opacity:.68; }
+  .v{ font-size:22px; font-weight:700; margin-top:4px; }
+  .small{ font-size:13px; opacity:.74; }
+  .chip{ display:inline-block; font-family:var(--font-mono); font-size:11px; padding:2px 8px; border-radius:999px; border:1px solid var(--border); background:var(--secondary); color:var(--secondary-foreground); }
+  .chip.good{ background:var(--success-surface); color:var(--success-foreground); border-color:var(--success); }
+  .chip.later{ background:var(--warning-surface); color:var(--warning-foreground); border-color:var(--warning); }
+  .chip.skip{ background:var(--destructive-surface); color:var(--destructive-foreground); border-color:var(--destructive); }
+  table{ width:100%; border-collapse:collapse; font-size:14px; }
+  th,td{ text-align:left; padding:9px 10px; border-bottom:1px solid var(--border); vertical-align:top; }
+  th{ font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:.06em; opacity:.7; }
+  .scrollx{ overflow-x:auto; }
+  button{ font:inherit; cursor:pointer; border:1px solid var(--border); background:var(--secondary); color:var(--secondary-foreground); border-radius:999px; padding:7px 14px; }
+  button[aria-pressed="true"]{ background:var(--primary); color:var(--primary-foreground); border-color:var(--primary); }
+  .btn-primary{ background:var(--primary); color:var(--primary-foreground); border-color:var(--primary); }
+  .row{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .hero-out{ font-size:18px; font-weight:650; margin-top:10px; }
+  .pizza-wrap{ display:flex; gap:20px; flex-wrap:wrap; align-items:center; }
+  .pizza-svg{ width:150px; height:150px; flex:none; }
+  .pizza-centre{ font-size:4.4px; font-family:var(--font-mono); fill:var(--foreground); opacity:.65; }
+  .sliders{ flex:1; min-width:220px; display:grid; gap:8px; }
+  .sliders label{ font-size:13px; display:block; }
+  .sliders label strong{ font-family:var(--font-mono); }
+  .sliders input[type=range]{ width:100%; accent-color:var(--accent); }
+  .measured{ font-family:var(--font-mono); font-size:15px; margin-top:8px; }
+  .gates{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .gate{ flex:1; min-width:120px; text-align:center; padding:12px 8px; }
+  .gate.now{ border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+  .arrow{ opacity:.6; }
+  fieldset{ border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; margin:0 0 12px; background:var(--card); }
+  legend{ font-weight:650; padding:0 6px; }
+  fieldset label{ display:flex; gap:8px; align-items:flex-start; padding:5px 0; font-size:14px; cursor:pointer; }
+  fieldset input{ margin-top:3px; accent-color:var(--accent); }
+  .rules{ columns:2; column-gap:28px; font-size:14px; line-height:1.55; margin:0; padding-left:18px; }
+  @media (max-width:640px){ .rules{ columns:1; } h1{ font-size:24px; } }
+  a{ color:var(--accent); }
+  .foot{ opacity:.7; font-size:13px; margin-top:26px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="k">tierlist (v2) · pre-plan showcase · 2026-12-26</div>
+  <h1>Where we were, what's next</h1>
+  <p class="sub">You left on Dec 20 with a pile of finished-but-unreleased work. Nothing moved while you were away. This page is the steady pre-plan: state, risks, three agent views, and the decisions only you can make. <strong>No build starts until Gate 1 passes.</strong></p>
+
+  <div class="grid stats" style="margin-top:16px">
+    <div class="card"><div class="k">Head / version</div><div class="v mono">8d22615</div><p class="small">v0.4.0 · master · synced</p></div>
+    <div class="card"><div class="k">Tests</div><div class="v">180 pass</div><p class="small">0 fail · 2 skipped (fixture-only)</p></div>
+    <div class="card"><div class="k">Uncommitted pile</div><div class="v">11 + 2</div><p class="small">modified + untracked (CONTEXT.md, skill)</p></div>
+    <div class="card"><div class="k">Release</div><div class="v">Parked</div><p class="small">Your rule: accumulate until enough</p></div>
+  </div>
+
+  <h2>The pile (Dec 20, awaiting your judgement)</h2>
+  <div class="grid pile">
+    <div class="card"><h3>Tonight ladder</h3><p class="small">Watching → Planning → small tail. Hero tiers deleted.</p><span class="chip later">you: judge on screen</span></div>
+    <div class="card"><h3>Episode bulk buttons</h3><p class="small">Mark season unwatched · Watched till here.</p><span class="chip later">check 1 TVDB-split show</span></div>
+    <div class="card"><h3>Pizza shares</h3><p class="small">Tune pillar shares per title in Focus &amp; preset; preset is the default.</p><span class="chip later">you: judge placement</span></div>
+    <div class="card"><h3>Right-click menu</h3><p class="small">Quick verdicts on wall + Tonight (post-0.4.0 commits).</p><span class="chip later">you: no verdict yet</span></div>
+  </div>
+
+  <h2>Try the two newest ideas</h2>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+    <div class="card">
+      <h3>Priority ladder</h3>
+      <p class="small">Toggle what's in your library — the hero pick follows: Watching first, Planning second.</p>
+      <div class="row">
+        <button type="button" id="tglWatching" aria-pressed="true">Watching exists</button>
+        <button type="button" id="tglPlanning" aria-pressed="true">Planning exists</button>
+      </div>
+      <div class="hero-out" id="ladderOut">Tonight's pick — Watching</div>
+      <p class="small" id="ladderWhy">Continue a show you're mid-run on, before starting anything new.</p>
+    </div>
+    <div class="card">
+      <h3>Pizza: tune what it attempts, then rate</h3>
+      <p class="small">Sample title: Enjoyment 8 · Craft 4 · Impact 9. Drag the shares — Measured follows (blank pillars drop out, exactly like the real scoring).</p>
+      <div class="pizza-wrap" style="margin-top:10px">
+        <svg class="pizza-svg" viewBox="0 0 42 42" role="img" aria-label="Pillar share pizza" id="demoPizza">
+          <circle data-seg="love" cx="21" cy="21" r="15.9155" fill="none" stroke="#c97b6a" stroke-width="5.5" pathLength="100"/>
+          <circle data-seg="craft" cx="21" cy="21" r="15.9155" fill="none" stroke="#93887a" stroke-width="5.5" pathLength="100"/>
+          <circle data-seg="meaning" cx="21" cy="21" r="15.9155" fill="none" stroke="#bfa27f" stroke-width="5.5" pathLength="100"/>
+          <text x="21" y="23.5" text-anchor="middle" class="pizza-centre" id="demoCentre">Balanced</text>
+        </svg>
+        <div class="sliders">
+          <label>Love <strong id="val-love">50%</strong><input type="range" min="0" max="100" value="50" data-p="love"></label>
+          <label>Craft <strong id="val-craft">30%</strong><input type="range" min="0" max="100" value="30" data-p="craft"></label>
+          <label>Meaning <strong id="val-meaning">20%</strong><input type="range" min="0" max="100" value="20" data-p="meaning"></label>
+          <button type="button" id="pizzaPreset" class="btn-primary" style="align-self:flex-start">Reset to preset (50/30/20)</button>
+        </div>
+      </div>
+      <div class="measured" id="demoMeasured">Measured: —</div>
+    </div>
+  </div>
+
+  <h2>The 5 starred repos — verdicts</h2>
+  <div class="scrollx"><div class="card" style="padding:4px 16px">
+  <table>
+    <tr><th>Repo</th><th>What it is</th><th>Verdict</th><th>Steal this</th></tr>
+    <tr><td class="mono">MengTo/Skills</td><td>Visual-effects skill library (3D, games, landing pages)</td><td><span class="chip skip">SKIP catalogue</span></td><td>No-AI-slop pre-ship audit habit; prompts are assets</td></tr>
+    <tr><td class="mono">wondelai/skills</td><td>67 book-framework skills + guided journeys + hillclimb loop</td><td><span class="chip later">PATTERN ONLY</span></td><td>hillclimb: rubric first, fix top item, re-score, stop at stakes target</td></tr>
+    <tr><td class="mono">meta/astryx</td><td>Meta design system — React 19 + StyleX, 150+ components</td><td><span class="chip skip">SKIP adoption</span></td><td>Theme = CSS variables; documented conventions for humans + agents</td></tr>
+    <tr><td class="mono">nextlevelbuilder/ui-ux-pro-max-skill</td><td>Searchable styles / palettes / typography / UX rules (already installed here)</td><td><span class="chip good">USE ON DEMAND</span></td><td>Pre-delivery checklist → our DESIGN_CHECKLIST.md</td></tr>
+    <tr><td class="mono">thesysdev/openui</td><td>Generative UI: LLM streams interface in OpenUI Lang</td><td><span class="chip skip">SKIP adoption</span></td><td>Render only components you define (prompt generated from that contract)</td></tr>
+  </table>
+  </div></div>
+
+  <h2>Three agents, three jobs (all plan-only, reconciled)</h2>
+  <div class="grid agents">
+    <div class="card"><div class="k">Ember 1.1 Free · design planner</div><h3 style="margin-top:6px">Next slice: Attempt-first rating</h3><p class="small">Move the pizza above the score grid as one collapsed Attempt row (preset default, Tune expander). Zero extra clicks by default. Kill it if any untouched title's Measured moves, or you always skip tuning.</p></div>
+    <div class="card"><div class="k">DeepSeek 1214 · README researcher</div><h3 style="margin-top:6px">Verdicts converge</h3><p class="small">Independent read of all 5 READMEs agrees: skip Astryx/OpenUI adoption, steal patterns only. Ranked steals: (1) pre-delivery checklist, (2) hillclimb discipline, (3) tokens + conventions.</p></div>
+    <div class="card"><div class="k">hy4.1 flash · workhorse trial</div><h3 style="margin-top:6px">Trial passed — keep, bounded</h3><p class="small">Exact pile inventory, no failed commands. Found one real bug (negative shares unclamped — fixed today with a test) plus honest gaps: TVDB till-here needs one manual check; DOM handlers have no automated tests.</p></div>
+  </div>
+
+  <h2>The plan gates</h2>
+  <div class="gates">
+    <div class="card gate"><div class="k">G0 Orient</div><p class="small">3 numbers verified</p><span class="chip good">done</span></div><span class="arrow">→</span>
+    <div class="card gate now"><div class="k">G1 Plan</div><p class="small">Attempt-first slice</p><span class="chip later">you approve below</span></div><span class="arrow">→</span>
+    <div class="card gate"><div class="k">G2 Build</div><p class="small">smallest diff</p></div><span class="arrow">→</span>
+    <div class="card gate"><div class="k">G3 Verify</div><p class="small">tests + screenshot</p></div><span class="arrow">→</span>
+    <div class="card gate"><div class="k">G4 Close</div><p class="small">notes · commit · release only when enough</p></div>
+  </div>
+
+  <h2>Simple rules we're running under</h2>
+  <ol class="rules">
+    <li>Plan before build — one slice, visible first.</li>
+    <li>Judge on screen — screenshot or test-proven, say which.</li>
+    <li>Smallest diff that works; no new deps without asking.</li>
+    <li>Context is a budget — snapshots over history.</li>
+    <li>Personal data never leaves this PC.</li>
+    <li>Simple or let it go — one sentence or cut it.</li>
+    <li>Release only when the pile warrants it.</li>
+    <li>Verify cheap, report honest — unknowns stay unknown.</li>
+  </ol>
+
+  <h2>Decisions — only you can make these</h2>
+  <form id="decisions">
+    <fieldset><legend>1 · The pile is uncommitted. What now?</legend>
+      <label><input type="radio" name="d1" value="commit-now"> Commit it locally now (still no release) — safe checkpoint</label>
+      <label><input type="radio" name="d1" value="keep-accumulating"> Keep accumulating uncommitted until release time</label>
+    </fieldset>
+    <fieldset><legend>2 · Pizza placement (next slice)</legend>
+      <label><input type="radio" name="d2" value="judge-first"> Judge the current placement in the app first, then decide</label>
+      <label><input type="radio" name="d2" value="move-first"> Approve Ember's compact Attempt-row move above the grid (G1)</label>
+      <label><input type="radio" name="d2" value="cut-pizza"> Cut the pizza UI entirely (keep preset shares only)</label>
+    </fieldset>
+    <fieldset><legend>3 · hy4.1 workhorse</legend>
+      <label><input type="radio" name="d3" value="keep-bounded"> Keep for bounded mechanical jobs (inventories, checklists)</label>
+      <label><input type="radio" name="d3" value="drop"> Drop it — Ember/DeepSeek only</label>
+    </fieldset>
+    <div class="row">
+      <button type="button" class="btn-primary" id="copyDecisions">Copy my decisions</button>
+      <button type="button" id="clearDecisions">Clear</button>
+      <span class="small" id="copyStatus"></span>
+    </div>
+    <p class="small">Choices save in this browser. Copy them and paste them back into the chat (or just tell me in plain words).</p>
+  </form>
+
+  <p class="foot">Detail lives in <span class="mono">PLAN.md</span> (gates + agent returns) and <span class="mono">CONTEXT.md</span> (snapshot + locked decisions). Nothing here is built, committed, or released yet — G1 waits on decisions 1–2 above.</p>
+</div>
+<script>
+(function(){
+  // Ladder demo
+  var watching = true, planning = true;
+  var out = document.getElementById('ladderOut'), why = document.getElementById('ladderWhy');
+  var bW = document.getElementById('tglWatching'), bP = document.getElementById('tglPlanning');
+  function paintLadder(){
+    bW.setAttribute('aria-pressed', String(watching));
+    bP.setAttribute('aria-pressed', String(planning));
+    if (watching) { out.textContent = "Tonight's pick — Watching"; why.textContent = "Continue a show you're mid-run on, before starting anything new."; }
+    else if (planning) { out.textContent = "Tonight's pick — Planning"; why.textContent = "Nothing in progress, so the pick comes from your planning row."; }
+    else { out.textContent = "Tonight's pick — the small tail"; why.textContent = "One-sitting / almost-scored / rewatch only get the hero when ranks 1–2 are empty."; }
+  }
+  bW.addEventListener('click', function(){ watching = !watching; paintLadder(); });
+  bP.addEventListener('click', function(){ planning = !planning; paintLadder(); });
+  paintLadder();
+
+  // Pizza demo — mirrors scoring.js: clamp >=0, normalize to 100, drop empty pillars, renormalize
+  var scores = { love: 8, craft: 4, meaning: 9 };
+  var sliders = {}, vals = {}, segs = {};
+  document.querySelectorAll('[data-p]').forEach(function(el){
+    sliders[el.dataset.p] = el;
+    vals[el.dataset.p] = document.getElementById('val-' + el.dataset.p);
+    el.addEventListener('input', paintPizza);
+  });
+  document.querySelectorAll('#demoPizza [data-seg]').forEach(function(el){ segs[el.dataset.seg] = el; });
+  var centre = document.getElementById('demoCentre'), measuredEl = document.getElementById('demoMeasured');
+  function norm(raw){
+    var l = Math.max(0, +raw.love || 0), c = Math.max(0, +raw.craft || 0), m = Math.max(0, +raw.meaning || 0);
+    var sum = l + c + m;
+    if (!(sum > 0)) return { love: 50, craft: 30, meaning: 20 };
+    var o = { love: Math.round(l / sum * 100), craft: Math.round(c / sum * 100), meaning: Math.round(m / sum * 100) };
+    var drift = 100 - (o.love + o.craft + o.meaning);
+    if (drift !== 0) { var big = l >= c && l >= m ? 'love' : (c >= m ? 'craft' : 'meaning'); o[big] += drift; }
+    return o;
+  }
+  function paintPizza(){
+    var raw = { love: +sliders.love.value, craft: +sliders.craft.value, meaning: +sliders.meaning.value };
+    var p = norm(raw);
+    ['love','craft','meaning'].forEach(function(k){ vals[k].textContent = p[k] + '%'; });
+    segs.love.setAttribute('stroke-dasharray', p.love + ' ' + (100 - p.love));
+    segs.love.setAttribute('stroke-dashoffset', '25');
+    segs.craft.setAttribute('stroke-dasharray', p.craft + ' ' + (100 - p.craft));
+    segs.craft.setAttribute('stroke-dashoffset', String(25 - p.love));
+    segs.meaning.setAttribute('stroke-dasharray', p.meaning + ' ' + (100 - p.meaning));
+    segs.meaning.setAttribute('stroke-dashoffset', String(25 - p.love - p.craft));
+    var tuned = !(p.love === 50 && p.craft === 30 && p.meaning === 20);
+    centre.textContent = tuned ? 'Tuned' : 'Balanced';
+    var num = 0, den = 0;
+    ['love','craft','meaning'].forEach(function(k){ if (p[k] > 0) { num += scores[k] * p[k]; den += p[k]; } });
+    measuredEl.textContent = 'Measured: ' + (den > 0 ? (Math.round(num / den * 10) / 10).toFixed(1) : '—') + ' /10' + (tuned ? '  (your tuned pizza)' : '  (preset default)');
+  }
+  document.getElementById('pizzaPreset').addEventListener('click', function(){
+    sliders.love.value = 50; sliders.craft.value = 30; sliders.meaning.value = 20; paintPizza();
+  });
+  paintPizza();
+
+  // Decisions persistence + copy
+  var KEY = 'tierlist-showcase-decisions';
+  var form = document.getElementById('decisions');
+  function read(toObj){
+    var data = {};
+    form.querySelectorAll('input[type=radio]:checked').forEach(function(r){ data[r.name] = r.value; });
+    return data;
+  }
+  function apply(data){
+    Object.keys(data || {}).forEach(function(name){
+      var el = form.querySelector('input[name="' + name + '"][value="' + data[name] + '"]');
+      if (el) el.checked = true;
+    });
+  }
+  try { apply(JSON.parse(localStorage.getItem(KEY) || '{}')); } catch(e) {}
+  form.addEventListener('change', function(){ try { localStorage.setItem(KEY, JSON.stringify(read())); } catch(e) {} });
+  document.getElementById('clearDecisions').addEventListener('click', function(){
+    form.reset(); document.getElementById('copyStatus').textContent = '';
+    try { localStorage.removeItem(KEY); } catch(e) {}
+  });
+  document.getElementById('copyDecisions').addEventListener('click', function(){
+    var d = read();
+    var labels = { d1: 'Pile', d2: 'Pizza', d3: 'hy4.1' };
+    var text = 'tierlist showcase decisions:\n' + Object.keys(labels).map(function(k){
+      var sel = form.querySelector('input[name="' + k + '"]:checked');
+      return labels[k] + ': ' + (sel ? sel.parentNode.textContent.trim() : '(undecided)');
+    }).join('\n');
+    var status = document.getElementById('copyStatus');
+    function done(ok){ status.textContent = ok ? 'Copied — paste it back in chat.' : 'Copy failed — screenshot or retype your choices.'; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function(){ done(true); }, function(){ done(false); });
+    } else done(false);
+  });
+})();
+</script>
+</body>
+</html>

@@ -21,7 +21,7 @@ export const PILLAR_PRESETS = {
 // Normalize raw slider values to integer percents summing to exactly 100
 // (rounding drift lands on the largest share). All-zero falls back to Balanced.
 export function normalizeShares(raw) {
-  const l = +raw?.love, c = +raw?.craft, m = +raw?.meaning;
+  const l = Math.max(0, +raw?.love), c = Math.max(0, +raw?.craft), m = Math.max(0, +raw?.meaning);
   if (![l, c, m].every(Number.isFinite)) return { love: 50, craft: 30, meaning: 20 };
   const sum = l + c + m;
   if (!(sum > 0)) return { love: 50, craft: 30, meaning: 20 };
@@ -163,7 +163,17 @@ export function formatGiven(n) {
 
 // Per-title preset: item.presetId ('' = global store preset) picks the
 // pillar shares for THIS title only; custom falls back to the global shares.
+// item.pillarShares (percents, the tuned "pizza") overrides both when valid.
 export function effectiveShares(item, state) {
+  const own = item?.pillarShares;
+  if (own && typeof own === 'object') {
+    const l = +own.love, cr = +own.craft, m = +own.meaning;
+    const sum = l + cr + m;
+    if ([l, cr, m].every(Number.isFinite) && sum > 0) {
+      const n = normalizeShares(own);
+      return { love: n.love / 100, craft: n.craft / 100, meaning: n.meaning / 100 };
+    }
+  }
   const id = item?.presetId;
   if (id === 'custom') {
     const c = state?.pillarSharesCustom || {};
@@ -177,6 +187,12 @@ export function effectiveShares(item, state) {
     return { love: p.love / 100, craft: p.craft / 100, meaning: p.meaning / 100 };
   }
   return pillarShares(state);
+}
+
+// Effective shares as integer percents summing to 100 — for the pizza visual.
+export function sharePercents(item, state) {
+  const e = effectiveShares(item, state);
+  return normalizeShares({ love: e.love * 100, craft: e.craft * 100, meaning: e.meaning * 100 });
 }
 
 // Focus cap: metrics the owner marks as defining this title gate the

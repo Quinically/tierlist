@@ -1,6 +1,7 @@
 // migrate.js — turn any old tierlist export (v1…v2) into a clean v2 store.
 // Never throws on missing fields; only throws on unrecoverable input.
 import { cleanEpisodes, cleanSeasons } from './episodes.js';
+import { normalizeShares } from './scoring.js';
 
 export { cleanEpisodes, cleanSeasons };
 
@@ -169,7 +170,7 @@ const ITEM_DEFAULTS = () => ({
   enrich: { reviewed: {}, doneAt: '' },
   // Per-title scoring customization: focus metric ids that gate the Measured
   // score, and a preset override ('' = global store preset).
-  focusMetrics: [], presetId: '', dropReason: '',
+  focusMetrics: [], presetId: '', pillarShares: null, dropReason: '',
 });
 
 const STATUS_FIX = { pending: 'planning' };
@@ -297,6 +298,10 @@ export function normalizeItem(raw) {
     ? [...new Set(it.focusMetrics.filter(x => typeof x === 'string' && x))].slice(0, 14)
     : [];
   it.presetId = ['balanced', 'critics', 'heart', 'meaning', 'custom'].includes(it.presetId) ? it.presetId : '';
+  it.pillarShares = (it.pillarShares && typeof it.pillarShares === 'object'
+    && [+it.pillarShares.love, +it.pillarShares.craft, +it.pillarShares.meaning].every(Number.isFinite)
+    && (+it.pillarShares.love + +it.pillarShares.craft + +it.pillarShares.meaning) > 0)
+    ? normalizeShares(it.pillarShares) : null;
   it.dropReason = typeof it.dropReason === 'string' ? it.dropReason.slice(0, 240) : '';
   delete it.cast; // people credits removed entirely (owner call) — display + fetch gone
   it.tmdbVote = Number.isFinite(+it.tmdbVote) && it.tmdbVote !== null && it.tmdbVote !== '' && it.tmdbVote !== undefined ? +it.tmdbVote : null;

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   itemOverall, parseScoreInput, applyScoreInput, hasRatingSignal,
   ratingGap, conflictedCount, pillarBreakdown, pillarShares, PILLAR_PRESETS, normalizeShares,
+  effectiveShares, sharePercents, effectiveOverall,
 } from '../src/js/scoring.js';
 import { normalizeStore, blankStore } from '../src/js/migrate.js';
 
@@ -93,12 +94,27 @@ test('pillar presets reweight Overall without touching scores', () => {
 test('custom shares normalize to 100 and drive Overall', () => {
   assert.deepEqual(normalizeShares({ love: 10, craft: 60, meaning: 20 }), { love: 11, craft: 67, meaning: 22 });
   assert.deepEqual(normalizeShares({ love: 0, craft: 0, meaning: 0 }), { love: 50, craft: 30, meaning: 20 });
+  assert.deepEqual(normalizeShares({ love: -20, craft: 60, meaning: 20 }), { love: 0, craft: 75, meaning: 25 }); // negatives clamp, never negative %
   const summed = normalizeShares({ love: 33, craft: 33, meaning: 33 });
   assert.equal(summed.love + summed.craft + summed.meaning, 100);
   const st = { pillarPreset: 'custom', pillarSharesCustom: { love: 25, craft: 50, meaning: 25 } };
   assert.deepEqual(pillarShares(st), { love: 0.25, craft: 0.5, meaning: 0.25 });
   const it = item({ [m('Enjoyment').id]: 8, [m('Story').id]: 4 });
   assert.equal(itemOverall(it, metrics, pillarShares(st)), 5.3); // (8*.25 + 4*.5) / .75 = 5.33
+});
+test('per-title pizza shares override preset, junk falls back, migrate cleans', () => {
+  const st = { pillarPreset: 'balanced', pillarSharesCustom: { love: 50, craft: 30, meaning: 20 } };
+  const tuned = item({ [m('Enjoyment').id]: 8, [m('Story').id]: 4 }, { pillarShares: { love: 25, craft: 50, meaning: 25 } });
+  assert.deepEqual(sharePercents(tuned, st), { love: 25, craft: 50, meaning: 25 });
+  assert.equal(effectiveOverall(tuned, metrics, st), 5.3); // same math as global custom above
+  const untuned = item({ [m('Enjoyment').id]: 8, [m('Story').id]: 4 }, { presetId: 'critics' });
+  assert.deepEqual(sharePercents(untuned, st), { love: 20, craft: 60, meaning: 20 }); // preset default when pizza untouched
+  const junk = item({}, { pillarShares: { love: 'x', craft: 0, meaning: 0 } });
+  assert.deepEqual(effectiveShares(junk, st), { love: 0.5, craft: 0.3, meaning: 0.2 });
+  const stored = normalizeStore({ ...blankStore(), library: [item({}, { id: 't1', type: 'tv', pillarShares: { love: 10, craft: 10, meaning: 80 } })] });
+  assert.deepEqual(stored.library[0].pillarShares, { love: 10, craft: 10, meaning: 80 });
+  const junkStored = normalizeStore({ ...blankStore(), library: [item({}, { id: 't2', type: 'tv', pillarShares: { love: 'x' } })] });
+  assert.equal(junkStored.library[0].pillarShares, null);
 });
 test('custom preset survives migration, junk falls back to balanced', () => {
   const good = normalizeStore({ ...blankStore(), pillarPreset: 'custom', pillarSharesCustom: { love: 10, craft: 70, meaning: 20 } });

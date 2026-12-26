@@ -22,46 +22,22 @@ const startEstimate = (i) => {
   return known > 0 ? rt * known : 9999;
 };
 
-// Hero candidate from the FULL Continue pool (never a pre-sliced shortlist):
-// freshest-rated recent (<=14 floored days) > undated highly-rated >
-// stale-but-loved (>=8 even if old). Returns { entry, tier } or null.
-export function heroContinueCandidate(b, now = Date.now()) {
-  const cont = b?.continue || [];
-  const ageDays = (iso) => {
-    const t = Date.parse(iso || '');
-    return Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / 86400000)) : Infinity;
-  };
-  const byRating = (a, bb) => ((bb.lastRating ?? -1) - (a.lastRating ?? -1)) || String(bb.lastWatchedAt || '').localeCompare(String(a.lastWatchedAt || ''));
-  const fresh = cont.filter(x => x.lastWatchedAt && ageDays(x.lastWatchedAt) >= 0 && ageDays(x.lastWatchedAt) <= 14).sort(byRating)[0];
-  if (fresh) return { entry: fresh, tier: 'fresh' };
-  const undatedHot = cont.filter(x => !Number.isFinite(Date.parse(x.lastWatchedAt || '')) && (x.lastRating ?? -1) >= 8).sort(byRating)[0];
-  if (undatedHot) return { entry: undatedHot, tier: 'undatedHot' };
-  const staleHot = cont.filter(x => Number.isFinite(Date.parse(x.lastWatchedAt || '')) && ageDays(x.lastWatchedAt) > 14 && (x.lastRating ?? -1) >= 8).sort(byRating)[0];
-  if (staleHot) return { entry: staleHot, tier: 'staleHot' };
-  return null;
-}
-
-// Tonight row visibility: freshest 3 dated, then best undated, then
-// best stale-but-loved — so runners-up in those tiers stay visible at
-// library scale instead of being rationed out by a plain date-desc top-N.
-export function continueRowSelection(cont, max = 6, now = Date.now()) {
+// Priority ladder (owner call 2026-12-20 — replaces the hero-tier/row-slot
+// machinery): 1 Watching (continue), 2 Planning (start), then a small tail.
+// Deduped by item id, first rank wins. Caps live in the view.
+export function priorityLadder(b) {
   const out = [];
   const seen = new Set();
-  const take = (x) => {
-    if (x && !seen.has(x.item.id) && out.length < max) { seen.add(x.item.id); out.push(x); }
+  const take = (bucket, item, entry) => {
+    if (!item || seen.has(item.id)) return;
+    seen.add(item.id);
+    out.push({ bucket, item, entry });
   };
-  const byRating = (a, b) => ((b.lastRating ?? -1) - (a.lastRating ?? -1)) || String(b.lastWatchedAt || '').localeCompare(String(a.lastWatchedAt || ''));
-  const dated = (cont || []).filter(x => Number.isFinite(Date.parse(x.lastWatchedAt || '')));
-  const undated = (cont || []).filter(x => !Number.isFinite(Date.parse(x.lastWatchedAt || '')));
-  dated.slice(0, 3).forEach(take);
-  [...undated].sort(byRating).slice(0, 1).forEach(take);
-  cont.filter(x => {
-    const t = Date.parse(x.lastWatchedAt || '');
-    return Number.isFinite(t) && Math.floor((now - t) / 86400000) > 14;
-  }).sort(byRating).slice(0, 1).forEach(take);
-  // Fill by rating, not date order: a second undated/stale 9 beats the
-  // fourth dated 5 for the last slot.
-  [...(cont || [])].filter(x => !seen.has(x.item.id)).sort(byRating).forEach(take);
+  for (const x of b?.continue || []) take('Watching', x.item, x);
+  for (const it of b?.start || []) take('Planning', it, null);
+  for (const x of b?.oneSitting || []) take('One sitting', x.item, x);
+  for (const x of b?.finishSoon || []) take('Almost scored', x.item, x);
+  for (const it of b?.rewatchMemory || []) take('Rewatch', it, null);
   return out;
 }
 
